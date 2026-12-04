@@ -866,9 +866,9 @@ class _WorkspaceCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
-        color: selected
-            ? t.highlight
-            : (ws.isSelectedOnMac ? t.surface : Colors.transparent),
+        // Like cmux, only the selected workspace is filled; the one open on
+        // the Mac just carries the small monitor icon.
+        color: selected ? t.highlight : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
