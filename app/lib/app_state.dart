@@ -31,6 +31,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? selectedWorkspaceId;
   String? selectedSurfaceId;
 
+  /// Groups collapsed or expanded on the phone (starts as on the Mac).
+  final Map<String, bool> _groupCollapsed = {};
+  bool groupCollapsed(WorkspaceGroup g) => _groupCollapsed[g.id] ?? g.collapsed;
+  void toggleGroup(WorkspaceGroup g) {
+    _groupCollapsed[g.id] = !groupCollapsed(g);
+    notifyListeners();
+  }
+
   /// Tabs where the user chose the raw terminal over the chat view.
   final Set<String> _terminalMode = {};
   bool terminalMode(String surfaceId) => _terminalMode.contains(surfaceId);

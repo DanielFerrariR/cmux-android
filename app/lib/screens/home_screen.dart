@@ -648,11 +648,9 @@ class _Sidebar extends StatelessWidget {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: app.refresh,
-                child: ListView.builder(
+                child: ListView(
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-                  itemCount: workspaces.length,
-                  itemBuilder: (context, i) =>
-                      _WorkspaceCard(ws: workspaces[i]),
+                  children: _sidebarItems(app, workspaces),
                 ),
               ),
             ),
@@ -660,6 +658,33 @@ class _Sidebar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Workspaces in sidebar order. Like cmux, a group shows as a folder header
+  /// (its anchor workspace) with its members indented under it.
+  List<Widget> _sidebarItems(AppState app, List<WorkspaceInfo> workspaces) {
+    final items = <Widget>[];
+    final shown = <String>{};
+    for (final ws in workspaces) {
+      final g = app.state?.group(ws.groupId);
+      if (g == null) {
+        items.add(_WorkspaceCard(ws: ws));
+        continue;
+      }
+      if (!shown.add(g.id)) continue;
+      items.add(_GroupHeader(group: g));
+      if (app.groupCollapsed(g)) continue;
+      for (final m in workspaces) {
+        if (m.groupId != g.id || m.id == g.anchorId) continue;
+        items.add(
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: _WorkspaceCard(ws: m),
+          ),
+        );
+      }
+    }
+    return items;
   }
 
   Future<void> _newWorkspace(BuildContext context) async {
@@ -747,6 +772,72 @@ class _NewWorkspaceDialogState extends State<_NewWorkspaceDialog> {
           child: const Text('Create'),
         ),
       ],
+    );
+  }
+}
+
+/// "⌄ 📁 Group 1": tap to open the group's own workspace, chevron to fold.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.group});
+  final WorkspaceGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppStateScope.of(context);
+    final t = CmuxTheme.of(context);
+    final selected =
+        group.anchorId != null && group.anchorId == app.selectedWorkspaceId;
+    final collapsed = app.groupCollapsed(group);
+    final color = selected ? t.onHighlight : t.fg;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: selected ? t.highlight : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: group.anchorId == null
+              ? () => app.toggleGroup(group)
+              : () {
+                  HapticFeedback.selectionClick();
+                  app.selectWorkspace(group.anchorId!);
+                  Navigator.pop(context);
+                },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 6, 10, 6),
+            child: Row(
+              children: [
+                InkResponse(
+                  radius: 18,
+                  onTap: () => app.toggleGroup(group),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(
+                      collapsed ? Icons.chevron_right : Icons.expand_more,
+                      size: 18,
+                      color: selected ? color : t.muted,
+                    ),
+                  ),
+                ),
+                Icon(Icons.folder, size: 16, color: selected ? color : t.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

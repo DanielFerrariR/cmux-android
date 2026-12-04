@@ -334,6 +334,40 @@ class SidebarAppearance {
   String get signature => toJson().values.join('|');
 }
 
+/// A cmux workspace group (the folder rows in the sidebar). Its anchor is the
+/// workspace cmux shows as the group's own header row.
+class WorkspaceGroup {
+  WorkspaceGroup({
+    required this.id,
+    required this.name,
+    required this.anchorId,
+    required this.memberIds,
+    this.collapsed = false,
+  });
+  final String id;
+  final String name;
+  final String? anchorId;
+  final List<String> memberIds;
+  final bool collapsed;
+
+  static WorkspaceGroup? fromJson(Map<String, dynamic> j) {
+    final id = j['id'];
+    if (id is! String) return null;
+    return WorkspaceGroup(
+      id: id,
+      name: (j['name'] as String?)?.trim().isNotEmpty == true
+          ? j['name'] as String
+          : 'Group',
+      anchorId: j['anchor_workspace_id'] as String?,
+      memberIds: [
+        for (final m in (j['member_workspace_ids'] as List? ?? const []))
+          if (m is String) m,
+      ],
+      collapsed: j['is_collapsed'] == true,
+    );
+  }
+}
+
 /// Full bridge state snapshot (`GET /state`).
 class CmuxState {
   CmuxState({
@@ -341,7 +375,17 @@ class CmuxState {
     required this.notifications,
     this.theme,
     this.appearance = const SidebarAppearance(),
+    this.groups = const [],
   });
+  final List<WorkspaceGroup> groups;
+
+  WorkspaceGroup? group(String? id) {
+    for (final g in groups) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
   final List<WorkspaceInfo> workspaces;
   final List<CmuxNotification> notifications;
   final TerminalTheme? theme;
@@ -369,6 +413,10 @@ class CmuxState {
           .toList(),
       theme: TerminalTheme.fromJson(j['theme']),
       appearance: SidebarAppearance.fromJson(j['appearance']),
+      groups: [
+        for (final g in _maps((j['workspaces'] as Map?)?['groups']))
+          ?WorkspaceGroup.fromJson(g),
+      ],
     );
   }
 

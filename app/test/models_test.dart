@@ -261,4 +261,31 @@ void main() {
     expect(BridgeConnection.parseSetupLink('https://example.com'), isNull);
     expect(BridgeConnection.parseSetupLink('cmux-bridge://host'), isNull);
   });
+
+  test('parses workspace groups with their anchor and members', () {
+    final s = CmuxState.fromJson({
+      'workspaces': {
+        'workspaces': [
+          {'id': 'A', 'title': 'Group 1', 'group_id': 'G'},
+          {'id': 'B', 'title': 'one', 'group_id': 'G'},
+          {'id': 'C', 'title': 'loose'},
+        ],
+        'groups': [
+          {
+            'id': 'G',
+            'name': 'Group 1',
+            'anchor_workspace_id': 'A',
+            'member_workspace_ids': ['A', 'B'],
+            'is_collapsed': false,
+          },
+        ],
+      },
+    });
+    final g = s.group('G')!;
+    expect(g.name, 'Group 1');
+    expect(g.anchorId, 'A');
+    expect(g.memberIds, ['A', 'B']);
+    expect(s.group(null), isNull);
+    expect(s.workspace('C')!.groupId, isNull);
+  });
 }
