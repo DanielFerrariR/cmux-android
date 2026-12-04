@@ -11,8 +11,8 @@ import '../theme.dart';
 import '../widgets/input_bar.dart';
 
 /// One terminal tab: a live, colored mirror of the cmux render grid plus the
-/// input bar. Only the active tab polls and (when "fit to phone" is on) holds a
-/// phone-sized viewport on the Mac terminal.
+/// input bar. Only the active tab polls and holds a phone-sized viewport on the
+/// Mac terminal, so the terminal always fits the phone while you view it.
 class TerminalTab extends StatefulWidget {
   const TerminalTab({
     super.key,
@@ -80,8 +80,6 @@ class _TerminalTabState extends State<TerminalTab> {
     }
   }
 
-  bool get _fit => _app.shouldFit(widget.surface.id);
-
   void _releaseViewport() {
     final id = _clientId;
     if (id == null) return;
@@ -106,7 +104,7 @@ class _TerminalTabState extends State<TerminalTab> {
     _inflight = true;
     try {
       Map<String, dynamic> result;
-      final vp = _fit ? _phoneViewport() : null;
+      final vp = _phoneViewport();
       if (vp != null) {
         _clientId ??=
             'android-${_app.deviceTag}-${Random().nextInt(1 << 32).toRadixString(16)}';
@@ -143,17 +141,15 @@ class _TerminalTabState extends State<TerminalTab> {
       if (++_inputStateTick % 3 == 0) _refreshInputState();
     } on BridgeException catch (e) {
       if (e.code == 'detached') {
-        // Someone (usually the Mac) took the terminal size back. Respect that:
-        // stop resizing; the user can tap "Fit to phone" to take it again.
+        // Our viewport was dropped (e.g. the Mac took the size back): rejoin
+        // with a fresh client id on the next tick.
         _clientId = null;
-        _app.disengage(widget.surface.id);
       } else if (e.code == 'viewport_transition') {
         // cmux is still resizing for us; keep the last frame. If it never
-        // settles we were detached: give up rather than rejoin silently.
+        // settles, start over with a fresh client id.
         if (++_transitionErrors > 12) {
           _clientId = null;
           _transitionErrors = 0;
-          _app.disengage(widget.surface.id);
         }
       } else if (mounted) {
         setState(() => _error = e.message);
@@ -188,8 +184,6 @@ class _TerminalTabState extends State<TerminalTab> {
   Widget build(BuildContext context) {
     final theme = CmuxTheme.of(context);
     final app = AppStateScope.of(context);
-    final fit = app.shouldFit(widget.surface.id);
-    final canFit = app.fitToPhone(widget.surface.id) && !fit && _grid != null;
     final agent = app.selectedWorkspace?.agentFor(widget.surface.id);
     final bg = _grid?.background ?? theme.bg;
 
@@ -208,46 +202,21 @@ class _TerminalTabState extends State<TerminalTab> {
                   _viewSize = size;
                 }
                 return GestureDetector(
-                  onScaleStart: fit ? (_) => _baseFontSize = _fontSize : null,
-                  onScaleUpdate: fit
-                      ? (d) {
-                          final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
-                          if ((f - _fontSize).abs() > 0.4) {
-                            setState(() => _fontSize = (f * 2).round() / 2);
-                          }
-                        }
-                      : null,
-                  child: _buildGrid(theme, size, fit),
+                  // Pinch to change the font size; the terminal is resized
+                  // to the new column count on the next tick.
+                  onScaleStart: (_) => _baseFontSize = _fontSize,
+                  onScaleUpdate: (d) {
+                    final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
+                    if ((f - _fontSize).abs() > 0.4) {
+                      setState(() => _fontSize = (f * 2).round() / 2);
+                    }
+                  },
+                  child: _buildGrid(theme, size),
                 );
               },
             ),
           ),
         ),
-        if (canFit)
-          Material(
-            color: theme.surface,
-            child: InkWell(
-              onTap: () => app.engage(widget.surface.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.fit_screen, size: 16, color: theme.accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Showing the Mac size. Tap to fit to phone (resizes it on the Mac while you view).',
-                        style: TextStyle(color: theme.muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         if (_error != null)
           Container(
             width: double.infinity,
@@ -262,9 +231,7 @@ class _TerminalTabState extends State<TerminalTab> {
           surfaceId: widget.surface.id,
           agent: agent,
           inputState: _inputState,
-          onEngage: () => app.engage(widget.surface.id),
           onSent: () {
-            app.engage(widget.surface.id);
             Future.delayed(const Duration(milliseconds: 120), _tick);
           },
         ),
@@ -272,7 +239,7 @@ class _TerminalTabState extends State<TerminalTab> {
     );
   }
 
-  Widget _buildGrid(ThemeController theme, Size size, bool fit) {
+  Widget _buildGrid(ThemeController theme, Size size) {
     final grid = _grid;
     if (grid == null) {
       return Center(
@@ -288,27 +255,17 @@ class _TerminalTabState extends State<TerminalTab> {
             : Icon(Icons.cloud_off, color: theme.muted),
       );
     }
-    // With fit off, shrink the Mac-sized grid to the screen width (pinch to zoom).
-    // In fit mode a frame can still be Mac-wide while cmux resizes: shrink it
-    // to the width instead of cutting it off.
-    final fontSize = fit
-        ? min(_fontSize, _fontForWidth(size.width, grid.columns))
-        : _fontForWidth(size.width, grid.columns);
+    // A frame can still be Mac-wide while cmux resizes (or if another viewer
+    // is narrower): shrink it to the width instead of cutting it off.
+    final fontSize = min(_fontSize, _fontForWidth(size.width, grid.columns));
     final cell = measureCell(fontSize);
     final rows = _buildRows(grid, theme, fontSize);
-    final list = ListView.builder(
+    return ListView.builder(
       reverse: true, // anchored to the bottom like a terminal
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
       itemCount: rows.length,
       itemExtent: cell.height,
       itemBuilder: (context, i) => rows[rows.length - 1 - i],
-    );
-    if (fit) return list;
-    return InteractiveViewer(
-      minScale: 1,
-      maxScale: 4,
-      constrained: true,
-      child: list,
     );
   }
 

@@ -72,16 +72,12 @@ class InputBar extends StatefulWidget {
     this.agent,
     this.inputState,
     this.onSent,
-    this.onEngage,
   });
 
   final String surfaceId;
   final TerminalAgentInfo? agent;
   final Map<String, dynamic>? inputState;
   final VoidCallback? onSent;
-
-  /// Called when the user starts interacting (focus, keys).
-  final VoidCallback? onEngage;
 
   @override
   State<InputBar> createState() => _InputBarState();
@@ -90,14 +86,6 @@ class InputBar extends StatefulWidget {
 class _InputBarState extends State<InputBar> {
   final _ctl = TextEditingController();
   final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (_focus.hasFocus) widget.onEngage?.call();
-    });
-  }
 
   bool _ctrl = false, _ctrlLock = false;
   bool _alt = false, _altLock = false;
@@ -154,7 +142,6 @@ class _InputBarState extends State<InputBar> {
   }
 
   Future<void> _onExtraKey(_ExtraKey k) async {
-    widget.onEngage?.call();
     HapticFeedback.selectionClick();
     if (k.modifier == 'ctrl') {
       setState(() {

@@ -332,7 +332,7 @@ class _TabStripState extends State<_TabStrip> {
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () => app.selectSurface(s.id, byUser: true),
+        onTap: () => app.selectSurface(s.id),
         onLongPress: () => showTabActions(context, ws, s),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
@@ -443,18 +443,6 @@ Future<void> showTabActions(
             title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(s.kind),
           ),
-          if (s.isTerminal)
-            SwitchListTile(
-              value: app.fitToPhone(s.id),
-              title: const Text('Fit to phone'),
-              subtitle: const Text(
-                'Resize this terminal to the phone while you view it',
-              ),
-              onChanged: (v) {
-                app.setFitToPhone(s.id, v);
-                Navigator.pop(c);
-              },
-            ),
           ListTile(
             leading: const Icon(Icons.edit),
             title: const Text('Rename tab'),

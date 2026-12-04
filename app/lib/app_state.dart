@@ -31,34 +31,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? selectedWorkspaceId;
   String? selectedSurfaceId;
 
-  /// Per-surface "fit to phone" preference (default on).
-  final Map<String, bool> _fitToPhone = {};
-  bool fitToPhone(String surfaceId) => _fitToPhone[surfaceId] ?? true;
-  void setFitToPhone(String surfaceId, bool v) {
-    _fitToPhone[surfaceId] = v;
-    if (v) engage(surfaceId);
-    notifyListeners();
-  }
-
-  /// Terminals the user has interacted with on the phone (tapped the tab,
-  /// typed, opened from a notification). Only these get resized to the phone,
-  /// so merely opening the app never reflows what someone is doing at the Mac.
-  final Set<String> _engaged = {};
-  bool isEngaged(String surfaceId) => _engaged.contains(surfaceId);
-  void engage(String surfaceId) {
-    if (_engaged.add(surfaceId)) notifyListeners();
-  }
-
-  /// The Mac (or another viewer) took the size back: stop resizing until the
-  /// user engages again.
-  void disengage(String surfaceId) {
-    if (_engaged.remove(surfaceId)) notifyListeners();
-  }
-
-  /// Whether a terminal should currently hold a phone-sized viewport.
-  bool shouldFit(String surfaceId) =>
-      fitToPhone(surfaceId) && isEngaged(surfaceId);
-
   /// Stable device id prefix for terminal viewport client ids.
   final String deviceTag = List.generate(
     8,
@@ -176,13 +148,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// [byUser]: a deliberate tap on the tab (engages it for fit-to-phone).
-  void selectSurface(String id, {bool byUser = false}) {
-    if (byUser) _engaged.add(id);
-    if (selectedSurfaceId == id) {
-      if (byUser) notifyListeners();
-      return;
-    }
+  void selectSurface(String id) {
+    if (selectedSurfaceId == id) return;
     selectedSurfaceId = id;
     notifyListeners();
     final ws = selectedWorkspaceId;
@@ -193,7 +160,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Opens the workspace/tab a notification points at.
   void openTarget({String? workspaceId, String? surfaceId}) {
-    if (surfaceId != null) _engaged.add(surfaceId);
     if (workspaceId != null) {
       selectedWorkspaceId = workspaceId;
       selectedSurfaceId = surfaceId;

@@ -11,7 +11,7 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 - **Tabs, one at a time.** Every tab of a workspace sits in one horizontally scrollable strip, whatever the split layout on the Mac. The selected tab is shown full screen, and you swipe between tabs.
 - **Terminals that look like the Mac.** The app renders cmux's own render grid: exact colors, bold/italic/underline, cursor, scrollback.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
-- **Fit to phone.** Once you interact with a terminal on the phone, cmux reflows it to the phone's width. That's the same multi-viewer sizing cmux uses for its own mobile app. Leave the tab and the Mac gets its size back. If the Mac takes the size back, the phone respects it and offers "Fit to phone" again.
+- **Always fits the phone.** While a terminal tab is open on the phone, cmux reflows that terminal to the phone's width, using the same multi-viewer sizing as cmux's own mobile app. Pinch to change the font size, and the column count follows. Leave the tab or close the app and the Mac gets its full size back.
 - **Typing on a phone keyboard.**
   - A compose box sends a message plus Enter. Multi-line text is pasted.
   - An extra-keys bar has `Esc`, `Tab`, `⇧Tab`, sticky `Ctrl`/`Alt`, arrows, `^C`, `^D`, `^Z`, `^L`, `^R`, `Home`/`End`, `PgUp`/`PgDn`, `⌫` and `Del`.
