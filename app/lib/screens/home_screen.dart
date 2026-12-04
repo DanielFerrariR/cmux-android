@@ -425,10 +425,13 @@ class _AgentDot extends StatelessWidget {
 }
 
 Future<void> showTabActions(
-  BuildContext context,
+  BuildContext from,
   WorkspaceInfo ws,
   SurfaceInfo s,
 ) async {
+  // The tab chip that opened this can be rebuilt by the next refresh while
+  // the menu is open, which would end the flow silently. The navigator stays.
+  final context = Navigator.of(from).context;
   final app = AppStateScope.read(context);
   final action = await showModalBottomSheet<String>(
     context: context,
@@ -1060,7 +1063,9 @@ class _WorkspaceCard extends StatelessWidget {
         ],
       );
 
-  Future<void> _workspaceActions(BuildContext context, WorkspaceInfo ws) async {
+  Future<void> _workspaceActions(BuildContext from, WorkspaceInfo ws) async {
+    // Same as showTabActions: don't depend on the card staying mounted.
+    final context = Navigator.of(from).context;
     final app = AppStateScope.read(context);
     final action = await showModalBottomSheet<String>(
       context: context,
