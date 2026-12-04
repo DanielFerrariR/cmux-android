@@ -390,7 +390,7 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
                         _act(() => client.browserScroll(sid, 0, dy));
                       },
                       child: Container(
-                        color: Colors.white,
+                        color: t.bg,
                         alignment: Alignment.topCenter,
                         child: Image.memory(
                           _png!,
