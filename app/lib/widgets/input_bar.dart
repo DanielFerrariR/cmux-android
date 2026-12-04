@@ -100,23 +100,30 @@ class _InputBarState extends State<InputBar> {
 
   AppState get _app => AppStateScope.read(context);
 
-  Future<void> _guard(Future<void> Function() f) async {
+  /// Runs [f] and says whether the Mac took it; a failure is shown.
+  Future<bool> _guard(Future<void> Function() f, {String? failed}) async {
     try {
       await f();
       _app.noteInput(widget.surfaceId);
       widget.onSent?.call();
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), duration: const Duration(seconds: 2)),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(failed == null ? '$e' : '$failed: $e'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return false;
     }
   }
 
-  Future<void> _sendKey(String key) =>
+  Future<bool> _sendKey(String key) =>
       _guard(() => _app.client.sendKey(widget.surfaceId, key));
 
-  Future<void> _sendRaw(String text) =>
+  Future<bool> _sendRaw(String text) =>
       _guard(() => _app.client.sendText(widget.surfaceId, text));
 
   void _clearModifiers() {
@@ -185,7 +192,9 @@ class _InputBarState extends State<InputBar> {
     }
     if (_sending) return;
     setState(() => _sending = true);
-    await _guard(() async {
+    // The field is cleared only once the Mac has the message, so nothing
+    // typed is lost to a dropped connection.
+    final ok = await _guard(failed: 'Not sent', () async {
       if (text.contains('\n')) {
         await _app.client.paste(widget.surfaceId, text);
       } else {
@@ -196,10 +205,10 @@ class _InputBarState extends State<InputBar> {
         await _app.client.sendKey(widget.surfaceId, 'enter');
       }
     });
-    if (mounted) {
-      setState(() => _sending = false);
-      _ctl.clear();
-    }
+    if (!mounted) return;
+    setState(() => _sending = false);
+    // Unless more was typed meanwhile.
+    if (ok && _ctl.text == text) _ctl.clear();
   }
 
   // A single typed char while Ctrl/Alt is armed becomes a chord.
@@ -241,6 +250,8 @@ class _InputBarState extends State<InputBar> {
   @override
   Widget build(BuildContext context) {
     final theme = CmuxTheme.of(context);
+    // Offline, nothing can be sent: keys and Send are off, typing still works.
+    final online = AppStateScope.of(context).connected;
     return Material(
       color: theme.surface,
       child: SafeArea(
@@ -248,8 +259,14 @@ class _InputBarState extends State<InputBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_awaitingHuman) _quickReplies(theme),
-            _extraKeys(theme),
+            if (online && _awaitingHuman) _quickReplies(theme),
+            IgnorePointer(
+              ignoring: !online,
+              child: Opacity(
+                opacity: online ? 1 : 0.4,
+                child: _extraKeys(theme),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
               child: Row(
@@ -280,7 +297,9 @@ class _InputBarState extends State<InputBar> {
                       ),
                       cursorColor: theme.accent,
                       decoration: InputDecoration(
-                        hintText: _ctrl
+                        hintText: !online
+                            ? 'Not connected'
+                            : _ctrl
                             ? 'Ctrl + key…'
                             : _alt
                             ? 'Alt + key…'
@@ -294,10 +313,12 @@ class _InputBarState extends State<InputBar> {
                   ),
                   const SizedBox(width: 6),
                   GestureDetector(
-                    onLongPress: () {
-                      HapticFeedback.mediumImpact();
-                      _submit(enter: false);
-                    },
+                    onLongPress: !online || _sending
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            _submit(enter: false);
+                          },
                     child: _roundIcon(
                       theme,
                       Icons.send,
@@ -305,6 +326,7 @@ class _InputBarState extends State<InputBar> {
                       () => _submit(),
                       filled: true,
                       busy: _sending,
+                      enabled: online,
                     ),
                   ),
                 ],
@@ -463,8 +485,10 @@ class _InputBarState extends State<InputBar> {
     VoidCallback onTap, {
     bool filled = false,
     bool busy = false,
+    bool enabled = true,
     String? label,
   }) {
+    filled = filled && enabled;
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -472,7 +496,7 @@ class _InputBarState extends State<InputBar> {
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: busy ? null : onTap,
+          onTap: busy || !enabled ? null : onTap,
           child: SizedBox(
             width: 42,
             height: 42,
@@ -497,7 +521,13 @@ class _InputBarState extends State<InputBar> {
                         color: theme.accent,
                       ),
                     )
-                  : Icon(icon, size: 20, color: filled ? theme.bg : theme.fg),
+                  : Icon(
+                      icon,
+                      size: 20,
+                      color: filled
+                          ? theme.bg
+                          : (enabled ? theme.fg : theme.muted),
+                    ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' show Color;
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -68,7 +69,7 @@ class NotifyService {
   }) async {
     await plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_cmux'),
       ),
       onDidReceiveNotificationResponse: (r) {
         final p = r.payload;
@@ -108,8 +109,14 @@ class NotifyService {
 
   static Future<bool> get isRunning => FlutterForegroundTask.isRunningService;
 
+  static const _serviceIcon = NotificationIcon(
+    metaDataName: 'io.github.danielferrarir.cmux.service_icon',
+  );
+
   static Future<void> start() async {
     if (await FlutterForegroundTask.isRunningService) {
+      // A service started by an older build keeps its old icon otherwise.
+      await FlutterForegroundTask.updateService(notificationIcon: _serviceIcon);
       await FlutterForegroundTask.restartService();
       return;
     }
@@ -118,6 +125,7 @@ class NotifyService {
       serviceTypes: [ForegroundServiceTypes.remoteMessaging],
       notificationTitle: 'cmux',
       notificationText: 'Connected for notifications',
+      notificationIcon: _serviceIcon,
       callback: notifyServiceStartCallback,
     );
   }
@@ -150,6 +158,8 @@ class NotifyService {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.message,
+          icon: '@drawable/ic_stat_cmux',
+          color: const Color(0xFF4A7BF7), // the arrow's blue
           styleInformation: BigTextStyleInformation(
             body.isEmpty ? (tab ?? '') : '$body${tab != null ? '\n$tab' : ''}',
           ),

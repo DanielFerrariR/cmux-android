@@ -365,6 +365,47 @@ class _Line {
   }
 }
 
+/// [rows] without Claude Code's ❯ input box: the phone has its own input
+/// field. For a Claude tab shown as a plain screen (no conversation yet).
+List<List<TerminalRun>> withoutClaudeInputBox(List<List<TerminalRun>> rows) {
+  final box = claudeInputBox(rows);
+  if (box == null) return rows;
+  return [...rows.sublist(0, box.top), ...rows.sublist(box.bottom + 1)];
+}
+
+/// Rows [top]..[bottom] of Claude Code's ❯ input box, rules included: the
+/// last ❯ line, from the rule above it to the rule under the input.
+({int top, int bottom})? claudeInputBox(List<List<TerminalRun>> rows) {
+  final lines = [for (final r in rows) _Line.fromRuns(r)];
+  var end = lines.length - 1;
+  while (end >= 0 && lines[end].isBlank) {
+    end--;
+  }
+  var prompt = -1;
+  for (var i = end; i >= 0; i--) {
+    if (lines[i].text.trimLeft().startsWith('❯')) {
+      prompt = i;
+      break;
+    }
+  }
+  if (prompt < 0) return null;
+  var top = prompt;
+  for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
+    if (lines[i].isRule) {
+      top = i;
+      break;
+    }
+  }
+  var bottom = prompt;
+  for (var i = prompt + 1; i <= end; i++) {
+    if (lines[i].isRule) {
+      bottom = i;
+      break;
+    }
+  }
+  return (top: top, bottom: bottom);
+}
+
 /// The live bottom block of a Claude Code screen: the spinner or "done" line
 /// and notes like "5% until auto-compact" above the ❯ input box, and the
 /// status lines under it. The input box itself is left out (the phone has its

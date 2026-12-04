@@ -528,6 +528,8 @@ function textOf(content) {
 }
 
 function cleanUserText(t) {
+  // Pasted text is wrapped in a tag the Mac doesn't show.
+  t = t.replace(/<\/?pasted_content[^>]*>\n?/g, '');
   const bash = /<bash-input>([\s\S]*?)<\/bash-input>/.exec(t);
   if (bash) return '! ' + bash[1].trim();
   if (/^\s*<(bash-stdout|bash-stderr|local-command-stdout|local-command-caveat|system-reminder|task-notification)/.test(t)) {
@@ -564,6 +566,16 @@ function parseTranscript(text) {
     if (e.isSidechain) continue;
     const m = e.message || {};
     const at = e.timestamp || null;
+    // A message typed while Claude was working: Claude Code queues it and
+    // records it as an attachment, not as a user entry.
+    if (e.type === 'attachment' && e.attachment?.type === 'queued_command') {
+      const a = e.attachment;
+      if (a.commandMode !== 'prompt') continue; // task notifications etc.
+      const raw = typeof a.typed === 'string' ? a.typed : textOf(a.prompt);
+      const t = cleanUserText(raw ?? '');
+      if (t) out.push({ role: 'user', text: t, at: a.timestamp || at });
+      continue;
+    }
     if (e.type === 'user') {
       if (Array.isArray(m.content) && m.content.some((b) => b?.type === 'tool_result')) {
         for (const b of m.content) {

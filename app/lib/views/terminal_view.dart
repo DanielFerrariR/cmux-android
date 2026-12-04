@@ -196,6 +196,14 @@ class _TerminalTabState extends State<TerminalTab>
     }
   }
 
+  bool get _isClaude =>
+      AppStateScope.read(context).selectedWorkspace
+          ?.agentFor(widget.surface.id)
+          ?.agentSource
+          ?.toLowerCase()
+          .contains('claude') ??
+      false;
+
   bool get _awaitingHuman {
     final s = _inputState;
     if (s == null) return false;
@@ -436,8 +444,12 @@ class _TerminalTabState extends State<TerminalTab>
     }
     // The Mac terminal keeps its size; re-wrap its text for the phone.
     final cell = measureCell(_fontSize);
+    var source = gridRunRows(grid, theme.terminal, _fontSize);
+    // Claude with no conversation yet: like the chat view, leave out its
+    // input box, since the phone has its own input field.
+    if (_isClaude && !_awaitingHuman) source = withoutClaudeInputBox(source);
     final rows = rewrapRows(
-      gridRunRows(grid, theme.terminal, _fontSize),
+      source,
       sourceCols: grid.columns,
       cols: _phoneCols(size),
     );

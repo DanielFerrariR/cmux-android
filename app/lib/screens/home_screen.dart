@@ -1,3 +1,5 @@
+import 'dart:math';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -105,8 +107,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          // Only shown when something is wrong, like cmux has no dot.
-          if (!app.connected) _ConnectionDot(ok: app.connected),
           if (ws != null && app.selectedSurface != null)
             _TabMenu(workspace: ws, surface: app.selectedSurface!),
         ],
@@ -164,26 +164,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-    );
-  }
-}
-
-class _ConnectionDot extends StatelessWidget {
-  const _ConnectionDot({required this.ok});
-  final bool ok;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = CmuxTheme.of(context);
-    final app = AppStateScope.of(context);
-    return Tooltip(
-      message: ok
-          ? 'Connected to ${app.connection.label}'
-          : (app.error ?? 'Connecting…'),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Icon(Icons.circle, size: 9, color: ok ? t.success : t.danger),
-      ),
     );
   }
 }
@@ -369,16 +349,7 @@ class _TabStripState extends State<_TabStrip> {
               // Like cmux: a Claude tab shows Claude's mark instead of the
               // terminal icon, and nothing else sits beside the title.
               if (agent?.agentSource?.toLowerCase().contains('claude') ?? false)
-                Text(
-                  '✻',
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1,
-                    color: kClaudeOrange,
-                    fontFamily: kMonoFont,
-                    fontFamilyFallback: kMonoFallback,
-                  ),
-                )
+                const ClaudeMark(size: 14)
               else
                 Icon(
                   surfaceIcon(s.kind),
@@ -1320,4 +1291,36 @@ class _WorkspaceCard extends StatelessWidget {
       }
     }
   }
+}
+
+/// Claude's mark, drawn rather than typed: the ✻ glyph comes from a fallback
+/// font that sits it off-center beside text.
+class ClaudeMark extends StatelessWidget {
+  const ClaudeMark({super.key, this.size = 14});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _ClaudeMarkPainter());
+}
+
+class _ClaudeMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final p = Paint()
+      ..color = kClaudeOrange
+      ..strokeWidth = size.shortestSide * 0.13
+      ..strokeCap = StrokeCap.round;
+    const rays = 8;
+    for (var i = 0; i < rays; i++) {
+      final a = i * pi / (rays / 2);
+      final d = Offset(cos(a), sin(a));
+      canvas.drawLine(c + d * (r * 0.32), c + d * (r * 0.92), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ClaudeMarkPainter old) => false;
 }
