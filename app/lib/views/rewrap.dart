@@ -75,9 +75,26 @@ class _Line {
   /// Shown centered on its own row (the Mac's "Jump to bottom" hint).
   bool centered = false;
 
+  /// Claude Code's scroll hint in this row. It is drawn with a background,
+  /// which tells it apart from conversation text quoting the same words.
+  RegExpMatch? get hintMatch {
+    final t = text;
+    for (final m in jumpHint.allMatches(t)) {
+      var pos = 0;
+      for (final tok in toks) {
+        if (pos >= m.start) {
+          if (tok.style.background != null) return m;
+          break;
+        }
+        pos += tok.text.length;
+      }
+    }
+    return null;
+  }
+
   /// Splits Claude Code's scroll hint out of this row, if it has one.
   ({_Line before, _Line hint, _Line after})? splitHint() {
-    final m = jumpHint.firstMatch(text);
+    final m = hintMatch;
     if (m == null) return null;
     // Map character offsets to tokens (wide glyphs are one token).
     final starts = <int>[];
@@ -386,7 +403,7 @@ claudeLiveParts(List<List<TerminalRun>> screenRows) {
     }
   }
   if (prompt < 0) return none;
-  bool isJumpHint(int k) => jumpHint.hasMatch(text[k]);
+  bool isJumpHint(int k) => lines[k].hintMatch != null;
   var macScrolled = false;
   for (var k = 0; k < text.length; k++) {
     if (isJumpHint(k)) macScrolled = true;

@@ -6,7 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _s = TextStyle();
 
-List<TerminalRun> _row(String text) => [TerminalRun(0, text.length, text, _s)];
+List<TerminalRun> _row(String text) {
+  // Claude Code's scroll hint is drawn with a background.
+  final m = jumpHint.firstMatch(text);
+  if (m == null) return [TerminalRun(0, text.length, text, _s)];
+  final hint = TextStyle(background: Paint()..color = Colors.grey);
+  return [
+    if (m.start > 0) TerminalRun(0, m.start, text.substring(0, m.start), _s),
+    TerminalRun(m.start, m.end - m.start, m.group(0)!, hint),
+    if (m.end < text.length)
+      TerminalRun(m.end, text.length - m.end, text.substring(m.end), _s),
+  ];
+}
+
+List<TerminalRun> _plainRow(String text) => [
+  TerminalRun(0, text.length, text, _s),
+];
 
 String _plain(List<TerminalRun> runs) =>
     TerminalRow(runs: runs, cell: const Size(1, 1)).plainText;
@@ -82,6 +97,20 @@ void main() {
       cols: 50,
     );
     expect(out, ['some text', '     Jump to bottom · 1 new message (click) ↓']);
+  });
+
+  test('conversation quoting the hint is not the hint', () {
+    final rule = '─' * 30;
+    final rows = [
+      _plainRow('it reads "1 new message (click) ↓" now'),
+      _plainRow('✻ Working… (56s)'),
+      _plainRow('$rule name ─'),
+      _plainRow('❯ '),
+      _plainRow(rule),
+    ];
+    final p = claudeLiveParts(rows);
+    expect(p.macScrolled, isFalse);
+    expect(p.notes.map(_plain), ['✻ Working… (56s)']);
   });
 
   test('finds the live block of a Claude Code screen', () {
