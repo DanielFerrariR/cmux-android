@@ -1,0 +1,333 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/models.dart';
+import 'connection.dart';
+
+class BridgeException implements Exception {
+  BridgeException(this.message, {this.code, this.status});
+  final String message;
+  final String? code;
+  final int? status;
+
+  bool get isUnauthorized => status == 401;
+
+  @override
+  String toString() => message;
+}
+
+/// HTTP client for cmux-bridge.
+class BridgeClient {
+  BridgeClient(this.conn) : _http = http.Client();
+
+  final BridgeConnection conn;
+  final http.Client _http;
+
+  Map<String, String> get _headers => {
+    'authorization': 'Bearer ${conn.token}',
+    'content-type': 'application/json',
+  };
+
+  void close() => _http.close();
+
+  dynamic _decode(http.Response r) {
+    Map<String, dynamic>? body;
+    try {
+      body = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw BridgeException(
+        'Bad response from bridge (HTTP ${r.statusCode})',
+        status: r.statusCode,
+      );
+    }
+    if (r.statusCode != 200 || body['ok'] != true) {
+      final err = (body['error'] as Map?) ?? const {};
+      throw BridgeException(
+        err['message'] as String? ?? 'HTTP ${r.statusCode}',
+        code: err['code'] as String?,
+        status: r.statusCode,
+      );
+    }
+    return body['result'] ?? body;
+  }
+
+  Future<dynamic> _get(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    try {
+      final r = await _http
+          .get(conn.uri(path, query), headers: _headers)
+          .timeout(timeout);
+      return _decode(r);
+    } on TimeoutException {
+      throw BridgeException(
+        'Timed out reaching ${conn.label}. Is Tailscale connected?',
+      );
+    } on http.ClientException catch (e) {
+      throw BridgeException('Cannot reach ${conn.label}: ${e.message}');
+    }
+  }
+
+  Future<dynamic> _post(
+    String path,
+    Object? body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    try {
+      final r = await _http
+          .post(conn.uri(path), headers: _headers, body: jsonEncode(body ?? {}))
+          .timeout(timeout);
+      return _decode(r);
+    } on TimeoutException {
+      throw BridgeException(
+        'Timed out reaching ${conn.label}. Is Tailscale connected?',
+      );
+    } on http.ClientException catch (e) {
+      throw BridgeException('Cannot reach ${conn.label}: ${e.message}');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> health() async {
+    try {
+      final r = await _http
+          .get(conn.uri('/health'), headers: _headers)
+          .timeout(const Duration(seconds: 6));
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      if (r.statusCode == 401) {
+        throw BridgeException('Wrong token', status: 401);
+      }
+      return body;
+    } on TimeoutException {
+      throw BridgeException(
+        'Timed out reaching ${conn.label}. Is Tailscale connected on this phone?',
+      );
+    } on http.ClientException catch (e) {
+      throw BridgeException('Cannot reach ${conn.label}: ${e.message}');
+    }
+  }
+
+  Future<dynamic> rpc(String method, [Map<String, dynamic>? params]) =>
+      _post('/rpc', {'method': method, 'params': params ?? {}});
+
+  Future<CmuxState> state() async {
+    final r = await _get('/state');
+    return CmuxState.fromJson((r as Map).cast<String, dynamic>());
+  }
+
+  Future<TerminalTheme?> theme({bool refresh = false}) async {
+    final r = await _get('/theme', query: refresh ? {'refresh': '1'} : null);
+    return TerminalTheme.fromJson((r as Map)['theme']);
+  }
+
+  // Terminal -----------------------------------------------------------------
+
+  Future<Map<String, dynamic>> replay(
+    String surfaceId, {
+    String? clientId,
+    int? columns,
+    int? rows,
+    String? deviceName,
+    int scrollback = 300,
+  }) async {
+    final params = <String, dynamic>{
+      'surface_id': surfaceId,
+      'anchor': 'screen',
+      'max_scrollback_rows': scrollback,
+    };
+    if (clientId != null && columns != null && rows != null) {
+      params['client_id'] = clientId;
+      params['viewport_columns'] = columns;
+      params['viewport_rows'] = rows;
+      params['device_kind'] =
+          'iphone'; // closest handheld kind cmux knows about
+      params['device_name'] = deviceName ?? 'Android';
+      params['device_id'] = clientId;
+    }
+    final r = await rpc('terminal.replay', params);
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  Future<void> releaseViewport(String surfaceId, String clientId) async {
+    try {
+      await rpc('terminal.participant.disconnect', {
+        'surface_id': surfaceId,
+        'participant_id': 'mobile:$clientId',
+        'client_id': clientId,
+      });
+    } catch (_) {
+      // Best effort: cmux also expires stale viewport reports on its own.
+    }
+  }
+
+  Future<void> sendText(String surfaceId, String text) =>
+      rpc('surface.send_text', {'surface_id': surfaceId, 'text': text});
+
+  Future<void> sendKey(String surfaceId, String key) =>
+      rpc('surface.send_key', {'surface_id': surfaceId, 'key': key});
+
+  Future<void> paste(String surfaceId, String text) =>
+      rpc('terminal.paste', {'surface_id': surfaceId, 'text': text});
+
+  Future<Map<String, dynamic>> inputState(String surfaceId) async {
+    final r = await rpc('surface.input_state', {'surface_id': surfaceId});
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  // Structure ----------------------------------------------------------------
+
+  Future<dynamic> createWorkspace({
+    String? name,
+    String? cwd,
+    String? command,
+  }) => rpc('workspace.create', {
+    if (name != null && name.isNotEmpty) 'title': name,
+    if (cwd != null && cwd.isNotEmpty) 'cwd': cwd,
+    if (command != null && command.isNotEmpty) 'initial_input': '$command\r',
+    'focus': false,
+  });
+
+  Future<dynamic> renameWorkspace(String workspaceId, String title) =>
+      rpc('workspace.rename', {'workspace_id': workspaceId, 'title': title});
+
+  Future<dynamic> closeWorkspace(String workspaceId) =>
+      rpc('workspace.close', {'workspace_id': workspaceId});
+
+  Future<dynamic> selectWorkspaceOnMac(String workspaceId) =>
+      rpc('workspace.select', {'workspace_id': workspaceId});
+
+  Future<dynamic> newTerminal(String workspaceId) => rpc('surface.create', {
+    'workspace_id': workspaceId,
+    'type': 'terminal',
+    'focus': false,
+  });
+
+  Future<dynamic> closeSurface(String surfaceId) =>
+      rpc('surface.close', {'surface_id': surfaceId});
+
+  Future<dynamic> renameSurface(String surfaceId, String title) => rpc(
+    'tab.action',
+    {'surface_id': surfaceId, 'action': 'rename', 'title': title},
+  );
+
+  Future<void> markRead(String notificationId) async {
+    try {
+      await rpc('notification.mark_read', {'id': notificationId});
+    } catch (_) {}
+  }
+
+  Future<void> markSurfaceRead(String workspaceId, String surfaceId) async {
+    try {
+      await rpc('notification.mark_read', {
+        'workspace_id': workspaceId,
+        'surface_id': surfaceId,
+      });
+    } catch (_) {}
+  }
+
+  // Markdown / browser / snapshots ----------------------------------------------
+
+  Future<Map<String, dynamic>> markdown(String surfaceId) async {
+    final r = await _get('/markdown', query: {'surface_id': surfaceId});
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  Future<Map<String, dynamic>> browserShot(String surfaceId) async {
+    final r = await _post('/browser/shot', {
+      'surface_id': surfaceId,
+    }, timeout: const Duration(seconds: 20));
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  Future<dynamic> browserTap(String surfaceId, double x, double y) =>
+      _post('/browser/tap', {'surface_id': surfaceId, 'x': x, 'y': y});
+
+  Future<dynamic> browserScroll(String surfaceId, double dx, double dy) =>
+      _post('/browser/scroll', {'surface_id': surfaceId, 'dx': dx, 'dy': dy});
+
+  Future<dynamic> browserType(String surfaceId, String text) =>
+      _post('/browser/type', {'surface_id': surfaceId, 'text': text});
+
+  Future<dynamic> browserPress(String surfaceId, String key) =>
+      rpc('browser.press', {'surface_id': surfaceId, 'key': key});
+
+  Future<dynamic> browserNav(String surfaceId, String action, {String? url}) {
+    switch (action) {
+      case 'back':
+        return rpc('browser.back', {'surface_id': surfaceId});
+      case 'forward':
+        return rpc('browser.forward', {'surface_id': surfaceId});
+      case 'reload':
+        return rpc('browser.reload', {'surface_id': surfaceId});
+      default:
+        return rpc('browser.navigate', {'surface_id': surfaceId, 'url': url});
+    }
+  }
+
+  Future<String?> windowShot() async {
+    final r = await _post(
+      '/window/shot',
+      {},
+      timeout: const Duration(seconds: 20),
+    );
+    return (r as Map)['image_base64'] as String?;
+  }
+}
+
+/// Minimal Server-Sent Events reader for `GET /events`.
+class BridgeEvent {
+  BridgeEvent(this.event, this.data);
+  final String event;
+  final Map<String, dynamic> data;
+}
+
+Stream<BridgeEvent> bridgeEvents(BridgeConnection conn) async* {
+  final client = http.Client();
+  try {
+    final req = http.Request('GET', conn.uri('/events'))
+      ..headers['authorization'] = 'Bearer ${conn.token}'
+      ..headers['accept'] = 'text/event-stream';
+    final resp = await client.send(req).timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) {
+      throw BridgeException(
+        'events: HTTP ${resp.statusCode}',
+        status: resp.statusCode,
+      );
+    }
+    var event = 'message';
+    final data = StringBuffer();
+    // Server pings every 20s; treat 60s of silence as a dead connection.
+    final lines = resp.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .timeout(const Duration(seconds: 60));
+    await for (final line in lines) {
+      if (line.isEmpty) {
+        if (data.isNotEmpty) {
+          Map<String, dynamic> parsed;
+          try {
+            parsed = (jsonDecode(data.toString()) as Map)
+                .cast<String, dynamic>();
+          } catch (_) {
+            parsed = {};
+          }
+          yield BridgeEvent(event, parsed);
+        }
+        event = 'message';
+        data.clear();
+      } else if (line.startsWith('event:')) {
+        event = line.substring(6).trim();
+      } else if (line.startsWith('data:')) {
+        if (data.isNotEmpty) data.write('\n');
+        data.write(line.substring(5).trim());
+      }
+    }
+  } finally {
+    client.close();
+  }
+}

@@ -1,0 +1,788 @@
+#!/usr/bin/env node
+// cmux-bridge: exposes a small, allowlisted slice of the cmux control socket
+// over HTTP so the Android app can reach it across a Tailscale tailnet.
+//
+// Security model:
+//   * listens only on the Tailscale address (100.64.0.0/10 / fd7a:115c:a1e0::/48)
+//   * rejects peers that are not tailnet addresses
+//   * every request needs `Authorization: Bearer <token>`
+//   * only allowlisted socket methods are forwarded; arbitrary JS / file reads are never exposed
+//
+// No dependencies: Node >= 18.
+
+import http from 'node:http';
+import net from 'node:net';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+const VERSION = '0.1.0';
+const HOME = os.homedir();
+const CONFIG_DIR = process.env.CMUX_BRIDGE_CONFIG_DIR || path.join(HOME, '.config', 'cmux-bridge');
+const STATE_DIR = path.join(HOME, '.local', 'state', 'cmux');
+
+function log(...args) {
+  console.log(new Date().toISOString(), ...args);
+}
+
+function readTrimmed(file) {
+  try {
+    const v = fs.readFileSync(file, 'utf8').trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) continue;
+    const [k, inline] = a.slice(2).split('=', 2);
+    if (inline !== undefined) out[k] = inline;
+    else if (argv[i + 1] && !argv[i + 1].startsWith('--')) out[k] = argv[++i];
+    else out[k] = 'true';
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+
+function resolveSocketPath() {
+  return (
+    args.socket ||
+    process.env.CMUX_SOCKET_PATH ||
+    readTrimmed(path.join(STATE_DIR, 'last-socket-path')) ||
+    path.join(STATE_DIR, 'cmux.sock')
+  );
+}
+
+function resolveSocketPassword() {
+  return (
+    process.env.CMUX_SOCKET_PASSWORD ||
+    readTrimmed(path.join(CONFIG_DIR, 'socket-password')) ||
+    readTrimmed(path.join(STATE_DIR, 'socket-control-password'))
+  );
+}
+
+function resolveToken() {
+  const t = process.env.CMUX_BRIDGE_TOKEN || readTrimmed(path.join(CONFIG_DIR, 'token'));
+  if (!t) {
+    console.error(
+      `No bridge token. Run bridge/install.sh, or set CMUX_BRIDGE_TOKEN, or write one to ${path.join(CONFIG_DIR, 'token')}`,
+    );
+    process.exit(2);
+  }
+  if (t.length < 24) {
+    console.error('Bridge token is too short (need >= 24 chars).');
+    process.exit(2);
+  }
+  return t;
+}
+
+function isTailnetAddress(addr) {
+  if (!addr) return false;
+  let a = addr;
+  if (a.startsWith('::ffff:')) a = a.slice(7);
+  if (net.isIPv4(a)) {
+    const [p0, p1] = a.split('.').map(Number);
+    return p0 === 100 && p1 >= 64 && p1 <= 127; // 100.64.0.0/10 (CGNAT, Tailscale)
+  }
+  if (net.isIPv6(a)) return a.toLowerCase().startsWith('fd7a:115c:a1e0:');
+  return false;
+}
+
+function findTailscaleIPv4() {
+  const candidates = [
+    'tailscale',
+    '/Applications/Tailscale.app/Contents/MacOS/Tailscale',
+    '/opt/homebrew/bin/tailscale',
+    '/usr/local/bin/tailscale',
+  ];
+  for (const bin of candidates) {
+    try {
+      const out = execFileSync(bin, ['ip', '-4'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] });
+      const ip = out.split(/\s+/).find((x) => isTailnetAddress(x));
+      if (ip) return ip;
+    } catch {
+      /* try next */
+    }
+  }
+  for (const addrs of Object.values(os.networkInterfaces())) {
+    for (const a of addrs || []) {
+      if (a.family === 'IPv4' && isTailnetAddress(a.address)) return a.address;
+    }
+  }
+  return null;
+}
+
+const SOCKET_PATH = resolveSocketPath();
+const TOKEN = resolveToken();
+const PORT = Number(args.port || process.env.CMUX_BRIDGE_PORT || 7799);
+const ALLOW_NON_TAILNET = args['allow-non-tailnet'] === 'true' || process.env.CMUX_BRIDGE_ALLOW_NON_TAILNET === '1';
+
+// ---------------------------------------------------------------------------
+// cmux socket client (newline-delimited JSON, optional `auth <password>` line)
+// ---------------------------------------------------------------------------
+
+class SocketConnection {
+  constructor(name) {
+    this.name = name;
+    this.sock = null;
+    this.buf = '';
+    this.pending = new Map();
+    this.connecting = null;
+    this.nextId = 1;
+    this.lineHandler = null; // used by streaming connections
+  }
+
+  get inflight() {
+    return this.pending.size;
+  }
+
+  async ensure() {
+    if (this.sock && !this.sock.destroyed) return;
+    if (this.connecting) return this.connecting;
+    this.connecting = new Promise((resolve, reject) => {
+      const s = net.createConnection(SOCKET_PATH);
+      let authed = false;
+      const password = resolveSocketPassword();
+      const fail = (err) => {
+        this.connecting = null;
+        reject(err);
+      };
+      s.setEncoding('utf8');
+      s.once('error', fail);
+      s.once('connect', () => {
+        if (!password) {
+          authed = true;
+          s.removeListener('error', fail);
+          this.attach(s);
+          this.connecting = null;
+          resolve();
+          return;
+        }
+        let authBuf = '';
+        const onData = (chunk) => {
+          authBuf += chunk;
+          const nl = authBuf.indexOf('\n');
+          if (nl < 0) return;
+          const line = authBuf.slice(0, nl).trim();
+          const rest = authBuf.slice(nl + 1);
+          s.removeListener('data', onData);
+          if (line.startsWith('ERROR:') && !line.includes("Unknown command 'auth'")) {
+            s.destroy();
+            fail(new Error(`socket auth failed: ${line}`));
+            return;
+          }
+          authed = true;
+          s.removeListener('error', fail);
+          this.attach(s);
+          if (rest) this.onData(rest);
+          this.connecting = null;
+          resolve();
+        };
+        s.on('data', onData);
+        s.write(`auth ${password}\n`);
+      });
+      setTimeout(() => {
+        if (!authed) {
+          s.destroy();
+          fail(new Error('socket connect timeout'));
+        }
+      }, 5000).unref();
+    });
+    return this.connecting;
+  }
+
+  attach(s) {
+    this.sock = s;
+    this.buf = '';
+    s.on('data', (chunk) => this.onData(chunk));
+    s.on('error', (err) => log(`[${this.name}] socket error: ${err.message}`));
+    s.on('close', () => {
+      this.sock = null;
+      for (const { reject, timer } of this.pending.values()) {
+        clearTimeout(timer);
+        reject(Object.assign(new Error('cmux socket closed'), { code: 'socket_closed' }));
+      }
+      this.pending.clear();
+      if (this.onClose) this.onClose();
+    });
+  }
+
+  onData(chunk) {
+    this.buf += chunk;
+    let nl;
+    while ((nl = this.buf.indexOf('\n')) >= 0) {
+      const line = this.buf.slice(0, nl);
+      this.buf = this.buf.slice(nl + 1);
+      if (!line.trim()) continue;
+      if (this.lineHandler) {
+        this.lineHandler(line);
+        continue;
+      }
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        log(`[${this.name}] non-JSON line: ${line.slice(0, 200)}`);
+        if (line.startsWith('ERROR:')) {
+          // Legacy text error (e.g. access denied): fail everything on this connection.
+          const err = Object.assign(new Error(line.slice(6).trim()), { code: 'cmux_access' });
+          for (const p of this.pending.values()) {
+            clearTimeout(p.timer);
+            p.reject(err);
+          }
+          this.pending.clear();
+          this.sock?.destroy();
+        }
+        continue;
+      }
+      const p = this.pending.get(String(msg.id));
+      if (!p) continue;
+      this.pending.delete(String(msg.id));
+      clearTimeout(p.timer);
+      if (msg.ok === false || msg.error) {
+        const e = msg.error || {};
+        p.reject(Object.assign(new Error(e.message || 'cmux error'), { code: e.code || 'cmux_error', data: e.data }));
+      } else {
+        p.resolve(msg.result);
+      }
+    }
+  }
+
+  async call(method, params = {}, timeoutMs = 15000) {
+    await this.ensure();
+    const id = `${this.name}-${this.nextId++}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(Object.assign(new Error(`timeout calling ${method}`), { code: 'timeout' }));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      this.sock.write(JSON.stringify({ id, method, params }) + '\n');
+    });
+  }
+}
+
+class SocketPool {
+  constructor(size) {
+    this.conns = Array.from({ length: size }, (_, i) => new SocketConnection(`c${i}`));
+  }
+  call(method, params, timeoutMs) {
+    const conn = this.conns.reduce((a, b) => (b.inflight < a.inflight ? b : a));
+    return conn.call(method, params, timeoutMs);
+  }
+}
+
+const pool = new SocketPool(4);
+const cmux = (method, params, timeoutMs) => pool.call(method, params, timeoutMs);
+
+// ---------------------------------------------------------------------------
+// Allowlist
+// ---------------------------------------------------------------------------
+
+const ALLOWED_METHODS = new Set([
+  'system.ping',
+  'system.tree',
+  'system.capabilities',
+  'mobile.workspace.list',
+  'extension.sidebar.snapshot',
+  // terminals
+  'terminal.replay',
+  'terminal.viewport',
+  'terminal.size_state',
+  'terminal.participant.disconnect',
+  'terminal.paste',
+  'terminal.scroll',
+  'surface.read_text',
+  'surface.send_text',
+  'surface.send_key',
+  'surface.input_state',
+  // structure
+  'workspace.list',
+  'workspace.create',
+  'workspace.close',
+  'workspace.rename',
+  'workspace.select',
+  'workspace.status.get',
+  'surface.list',
+  'surface.create',
+  'surface.close',
+  'surface.focus',
+  'surface.action',
+  'tab.action',
+  'pane.list',
+  'pane.create',
+  // browser (read / navigation; input goes through /browser/* helpers)
+  'browser.url.get',
+  'browser.get.title',
+  'browser.back',
+  'browser.forward',
+  'browser.reload',
+  'browser.navigate',
+  'browser.press',
+  // notifications & feed
+  'notification.list',
+  'notification.mark_read',
+  'notification.clear',
+  'notification.feed.list',
+  'feed.list',
+]);
+
+// ---------------------------------------------------------------------------
+// Theme cache: terminal.replay responses carry the live cmux terminal theme.
+// ---------------------------------------------------------------------------
+
+let theme = null; // { revision, theme }
+const sseClients = new Set();
+
+function noteTheme(result) {
+  const grid = result && result.render_grid;
+  if (!grid || !grid.terminal_theme) return;
+  const t = grid.terminal_theme;
+  const key = JSON.stringify([t.background, t.foreground, t.cursor, (t.palette || []).slice(0, 16)]);
+  if (!theme || theme.key !== key) {
+    theme = { key, revision: grid.terminal_theme_revision ?? null, theme: t, updated_at: new Date().toISOString() };
+    broadcast('theme', { theme: t, revision: theme.revision });
+  }
+}
+
+async function refreshThemeFromAnyTerminal() {
+  try {
+    const list = await cmux('mobile.workspace.list', {});
+    for (const ws of list.workspaces || []) {
+      for (const t of ws.terminals || []) {
+        if (!t.is_ready) continue;
+        const r = await cmux('terminal.replay', { surface_id: t.id }, 8000);
+        noteTheme(r);
+        return;
+      }
+    }
+  } catch (e) {
+    log('theme refresh failed:', e.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Events: subscribe to cmux notification events and fan out over SSE.
+// ---------------------------------------------------------------------------
+
+function broadcast(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of sseClients) {
+    try {
+      res.write(payload);
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}
+
+let lastEventSeq = null;
+let eventsConn = null;
+
+async function startEventStream() {
+  const conn = new SocketConnection('events');
+  eventsConn = conn;
+  let retry = 2000;
+  const restart = () => {
+    if (eventsConn !== conn) return;
+    eventsConn = null;
+    setTimeout(startEventStream, retry);
+  };
+  conn.onClose = restart;
+  try {
+    await conn.ensure();
+  } catch (e) {
+    log('events: connect failed:', e.message);
+    restart();
+    return;
+  }
+  conn.lineHandler = (line) => {
+    let frame;
+    try {
+      frame = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (frame.ok === false) {
+      log('events: stream refused:', JSON.stringify(frame.error || frame));
+      return;
+    }
+    if (frame.type !== 'event') return;
+    if (typeof frame.seq === 'number') lastEventSeq = frame.seq;
+    handleEvent(frame).catch((e) => log('events: handler error', e.message));
+  };
+  const params = { include_heartbeats: false, categories: ['notification'] };
+  if (lastEventSeq != null) params.after_seq = lastEventSeq;
+  conn.sock.write(JSON.stringify({ id: 'events-1', method: 'events.stream', params }) + '\n');
+  log('events: subscribed to notification events');
+}
+
+const recentNotificationIds = new Set();
+
+async function handleEvent(frame) {
+  const name = frame.name || '';
+  if (name === 'notification.created') {
+    const id = frame.payload && frame.payload.notification_id;
+    if (!id || recentNotificationIds.has(id)) return;
+    recentNotificationIds.add(id);
+    if (recentNotificationIds.size > 500) recentNotificationIds.delete(recentNotificationIds.values().next().value);
+    // The event stream redacts title/body; fetch the full record.
+    let n = null;
+    try {
+      const list = await cmux('notification.list', {});
+      n = (list.notifications || []).find((x) => x.id === id) || null;
+    } catch {
+      /* fall through with partial info */
+    }
+    broadcast('notification', {
+      id,
+      title: n?.title ?? null,
+      subtitle: n?.subtitle ?? null,
+      body: n?.body ?? null,
+      tab_title: n?.tab_title ?? null,
+      workspace_id: n?.workspace_id ?? frame.workspace_id ?? null,
+      surface_id: n?.surface_id ?? frame.surface_id ?? null,
+      created_at: n?.created_at ?? frame.occurred_at,
+    });
+  } else if (name.startsWith('notification.')) {
+    broadcast('notification_state', { name, workspace_id: frame.workspace_id ?? null, surface_id: frame.surface_id ?? null });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for markdown & browser tabs
+// ---------------------------------------------------------------------------
+
+async function findSurface(surfaceId) {
+  const list = await cmux('mobile.workspace.list', {});
+  for (const ws of list.workspaces || []) {
+    for (const s of ws.surfaces || []) {
+      if (s.surface_id === surfaceId) return { ws, surface: s };
+    }
+  }
+  return null;
+}
+
+const MARKDOWN_EXT = new Set(['.md', '.markdown', '.mdx', '.mdown', '.txt']);
+
+async function readMarkdown(surfaceId) {
+  const found = await findSurface(surfaceId);
+  if (!found) throw httpError(404, 'surface not found');
+  const p = found.surface.file_path;
+  if (!p) throw httpError(404, 'surface has no file');
+  if (!MARKDOWN_EXT.has(path.extname(p).toLowerCase())) throw httpError(403, 'not a markdown file');
+  const st = fs.statSync(p);
+  if (st.size > 2 * 1024 * 1024) throw httpError(413, 'file too large');
+  return { path: p, title: found.surface.title, mtime_ms: st.mtimeMs, content: fs.readFileSync(p, 'utf8') };
+}
+
+function browserScript(body) {
+  return `(()=>{try{${body}}catch(e){return JSON.stringify({error:String(e)})}})()`;
+}
+
+async function browserEval(surfaceId, body) {
+  const r = await cmux('browser.eval', { surface_id: surfaceId, script: browserScript(body) }, 10000);
+  if (typeof r?.value === 'string') {
+    try {
+      return JSON.parse(r.value);
+    } catch {
+      return r.value;
+    }
+  }
+  return r?.value ?? null;
+}
+
+async function browserShot(surfaceId) {
+  const [shot, metrics] = await Promise.all([
+    cmux('browser.screenshot', { surface_id: surfaceId }, 15000),
+    browserEval(
+      surfaceId,
+      'return JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,sx:scrollX,sy:scrollY,title:document.title,url:location.href})',
+    ).catch(() => null),
+  ]);
+  // cmux writes each screenshot to a temp file too; remove ours so polling doesn't pile them up.
+  if (shot?.path && /cmux-browser-screenshots/.test(shot.path)) fs.rm(shot.path, { force: true }, () => {});
+  let url = metrics?.url || null;
+  if (!url) {
+    try {
+      url = (await cmux('browser.url.get', { surface_id: surfaceId }))?.url ?? null;
+    } catch {
+      /* ignore */
+    }
+  }
+  return {
+    png_base64: shot?.png_base64 ?? null,
+    url,
+    title: metrics?.title ?? null,
+    css_width: metrics?.w ?? null,
+    css_height: metrics?.h ?? null,
+    device_pixel_ratio: metrics?.dpr ?? null,
+  };
+}
+
+function num(v, name) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw httpError(400, `invalid ${name}`);
+  return n;
+}
+
+async function browserTap(surfaceId, x, y) {
+  x = num(x, 'x');
+  y = num(y, 'y');
+  return browserEval(
+    surfaceId,
+    `const e=document.elementFromPoint(${x},${y});if(!e)return JSON.stringify({hit:null});` +
+      `const t=e.closest('a,button,input,textarea,select,label,summary,[role=button],[onclick],[tabindex]')||e;` +
+      `if(t.focus)t.focus();t.click();return JSON.stringify({hit:t.tagName})`,
+  );
+}
+
+async function browserScroll(surfaceId, dx, dy) {
+  dx = num(dx ?? 0, 'dx');
+  dy = num(dy ?? 0, 'dy');
+  return browserEval(surfaceId, `scrollBy(${dx},${dy});return JSON.stringify({sx:scrollX,sy:scrollY})`);
+}
+
+async function browserType(surfaceId, text) {
+  if (typeof text !== 'string') throw httpError(400, 'text required');
+  const t = JSON.stringify(text);
+  return browserEval(
+    surfaceId,
+    `const e=document.activeElement;if(!e||e===document.body)return JSON.stringify({typed:false});` +
+      `if(e.isContentEditable){document.execCommand('insertText',false,${t});}` +
+      `else if('value' in e){const s=e.selectionStart??e.value.length,en=e.selectionEnd??e.value.length;` +
+      `e.value=e.value.slice(0,s)+${t}+e.value.slice(en);e.selectionStart=e.selectionEnd=s+${t}.length;` +
+      `e.dispatchEvent(new Event('input',{bubbles:true}));}` +
+      `return JSON.stringify({typed:true})`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// HTTP server
+// ---------------------------------------------------------------------------
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function readBody(req, limit = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(httpError(413, 'body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(httpError(400, 'invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function authorized(req) {
+  const h = req.headers.authorization || '';
+  const m = /^Bearer\s+(.+)$/i.exec(h);
+  if (!m) return false;
+  const a = Buffer.from(m[1].trim());
+  const b = Buffer.from(TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function route(req, res) {
+  const url = new URL(req.url, 'http://bridge');
+  const p = url.pathname;
+
+  if (p === '/health' && req.method === 'GET') {
+    let cmuxOk = false;
+    try {
+      cmuxOk = !!(await cmux('system.ping', {}, 3000))?.pong;
+    } catch {
+      /* report below */
+    }
+    return sendJson(res, 200, { ok: true, version: VERSION, cmux: cmuxOk, host: os.hostname() });
+  }
+
+  if (p === '/rpc' && req.method === 'POST') {
+    const body = await readBody(req);
+    const method = body.method;
+    if (typeof method !== 'string' || !ALLOWED_METHODS.has(method)) {
+      return sendJson(res, 403, { ok: false, error: { code: 'forbidden', message: `method not allowed: ${method}` } });
+    }
+    const params = body.params && typeof body.params === 'object' ? body.params : {};
+    const result = await cmux(method, params, method === 'terminal.replay' ? 10000 : 15000);
+    if (method === 'terminal.replay') noteTheme(result);
+    return sendJson(res, 200, { ok: true, result });
+  }
+
+  if (p === '/state' && req.method === 'GET') {
+    const [workspaces, sidebar, notifications] = await Promise.all([
+      cmux('mobile.workspace.list', {}),
+      cmux('extension.sidebar.snapshot', {}).catch(() => null),
+      cmux('notification.list', {}).catch(() => ({ notifications: [] })),
+    ]);
+    if (!theme) await refreshThemeFromAnyTerminal();
+    return sendJson(res, 200, {
+      ok: true,
+      result: { workspaces, sidebar, notifications: notifications.notifications || [], theme: theme?.theme ?? null },
+    });
+  }
+
+  if (p === '/theme' && req.method === 'GET') {
+    if (!theme || url.searchParams.get('refresh') === '1') await refreshThemeFromAnyTerminal();
+    return sendJson(res, 200, { ok: true, result: { theme: theme?.theme ?? null, revision: theme?.revision ?? null } });
+  }
+
+  if (p === '/markdown' && req.method === 'GET') {
+    const sid = url.searchParams.get('surface_id');
+    if (!sid) throw httpError(400, 'surface_id required');
+    return sendJson(res, 200, { ok: true, result: await readMarkdown(sid) });
+  }
+
+  if (p.startsWith('/browser/') && req.method === 'POST') {
+    const body = await readBody(req);
+    const sid = body.surface_id;
+    if (typeof sid !== 'string' || !sid) throw httpError(400, 'surface_id required');
+    const found = await findSurface(sid);
+    if (!found || found.surface.kind !== 'browser') throw httpError(404, 'browser surface not found');
+    let result;
+    switch (p) {
+      case '/browser/shot':
+        result = await browserShot(sid);
+        break;
+      case '/browser/tap':
+        result = await browserTap(sid, body.x, body.y);
+        break;
+      case '/browser/scroll':
+        result = await browserScroll(sid, body.dx, body.dy);
+        break;
+      case '/browser/type':
+        result = await browserType(sid, body.text);
+        break;
+      default:
+        throw httpError(404, 'unknown browser action');
+    }
+    return sendJson(res, 200, { ok: true, result });
+  }
+
+  if (p === '/window/shot' && req.method === 'POST') {
+    const r = await cmux('window.screenshot', { format: 'jpg', quality: 0.7, max_width: 1600 }, 15000);
+    let b64 = r?.png_base64 || r?.jpg_base64 || r?.image_base64 || r?.base64 || null;
+    const file = r?.path || r?.out || null;
+    if (!b64 && file && fs.existsSync(file)) {
+      b64 = fs.readFileSync(file).toString('base64');
+    }
+    if (file && file.startsWith(os.tmpdir())) fs.rm(file, { force: true }, () => {});
+    return sendJson(res, 200, { ok: true, result: { image_base64: b64 } });
+  }
+
+  if (p === '/events' && req.method === 'GET') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    res.write(`event: hello\ndata: ${JSON.stringify({ version: VERSION, theme: theme?.theme ?? null })}\n\n`);
+    sseClients.add(res);
+    const ping = setInterval(() => res.write(`event: ping\ndata: {}\n\n`), 20000);
+    req.on('close', () => {
+      clearInterval(ping);
+      sseClients.delete(res);
+    });
+    return;
+  }
+
+  throw httpError(404, 'not found');
+}
+
+const server = http.createServer(async (req, res) => {
+  const peer = req.socket.remoteAddress;
+  if (!ALLOW_NON_TAILNET && !isTailnetAddress(peer)) {
+    req.socket.destroy();
+    return;
+  }
+  if (!authorized(req)) {
+    return sendJson(res, 401, { ok: false, error: { code: 'unauthorized', message: 'missing or invalid token' } });
+  }
+  try {
+    await route(req, res);
+  } catch (e) {
+    const status = e.status || (e.code === 'timeout' ? 504 : 502);
+    if (!res.headersSent) {
+      sendJson(res, status, { ok: false, error: { code: e.code || 'error', message: e.message, data: e.data ?? null } });
+    } else {
+      res.end();
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+let host = args.host || process.env.CMUX_BRIDGE_HOST || null;
+if (!host) {
+  // Tailscale may still be starting at login; retry for a while.
+  for (let i = 0; i < 30 && !host; i++) {
+    host = findTailscaleIPv4();
+    if (!host) await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+if (!host) {
+  console.error('Could not find a Tailscale IPv4 address. Is Tailscale connected? (or pass --host)');
+  process.exit(3);
+}
+if (!ALLOW_NON_TAILNET && !isTailnetAddress(host)) {
+  console.error(`Refusing to listen on non-tailnet address ${host} (pass --allow-non-tailnet to override).`);
+  process.exit(3);
+}
+
+server.listen(PORT, host, () => {
+  log(`cmux-bridge ${VERSION} listening on http://${host}:${PORT} (socket ${SOCKET_PATH})`);
+});
+server.on('error', (e) => {
+  console.error('server error:', e.message);
+  process.exit(4);
+});
+
+startEventStream();
+refreshThemeFromAnyTerminal();
+// Keep the theme fresh even when nobody is viewing a terminal (theme changes on the Mac).
+setInterval(() => {
+  if (sseClients.size > 0) refreshThemeFromAnyTerminal();
+}, 5000).unref();
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    log(`received ${sig}, exiting`);
+    process.exit(0);
+  });
+}

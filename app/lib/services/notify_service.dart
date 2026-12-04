@@ -1,0 +1,242 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import '../api/bridge_client.dart';
+import '../api/connection.dart';
+
+/// Keeps a connection to the bridge's `/events` stream from an Android
+/// foreground service, so cmux notifications ("Claude finished", "Agent is
+/// asking a question"...) reach the phone while the app is in the background.
+/// No Google push is involved: everything stays on the tailnet.
+class NotifyService {
+  static final FlutterLocalNotificationsPlugin plugin =
+      FlutterLocalNotificationsPlugin();
+
+  static const channelId = 'cmux_alerts';
+  static const _serviceChannelId = 'cmux_connection';
+
+  /// Called from the UI isolate at startup.
+  static Future<void> initUi({
+    required void Function(Map<String, dynamic> target) onOpen,
+  }) async {
+    FlutterForegroundTask.initCommunicationPort();
+    await _initPlugin(onTap: onOpen);
+    final launch = await plugin.getNotificationAppLaunchDetails();
+    final payload = launch?.notificationResponse?.payload;
+    if ((launch?.didNotificationLaunchApp ?? false) && payload != null) {
+      final target = _decode(payload);
+      if (target != null) scheduleMicrotask(() => onOpen(target));
+    }
+    FlutterForegroundTask.init(
+      androidNotificationOptions: AndroidNotificationOptions(
+        channelId: _serviceChannelId,
+        channelName: 'cmux connection',
+        channelDescription:
+            'Keeps cmux connected so agent notifications arrive.',
+        channelImportance: NotificationChannelImportance.MIN,
+        priority: NotificationPriority.MIN,
+        onlyAlertOnce: true,
+      ),
+      iosNotificationOptions: const IOSNotificationOptions(
+        showNotification: false,
+        playSound: false,
+      ),
+      foregroundTaskOptions: ForegroundTaskOptions(
+        eventAction: ForegroundTaskEventAction.repeat(60000),
+        autoRunOnBoot: true,
+        autoRunOnMyPackageReplaced: true,
+        allowWakeLock: true,
+        allowWifiLock: true,
+      ),
+    );
+  }
+
+  static Map<String, dynamic>? _decode(String payload) {
+    try {
+      return (jsonDecode(payload) as Map).cast<String, dynamic>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _initPlugin({
+    void Function(Map<String, dynamic> target)? onTap,
+  }) async {
+    await plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+      onDidReceiveNotificationResponse: (r) {
+        final p = r.payload;
+        if (p == null || onTap == null) return;
+        final target = _decode(p);
+        if (target != null) onTap(target);
+      },
+    );
+    final android = plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        channelId,
+        'Agent notifications',
+        description: 'cmux notifications: agent finished, needs input, etc.',
+        importance: Importance.high,
+      ),
+    );
+  }
+
+  static Future<bool> requestPermissions() async {
+    final perm = await FlutterForegroundTask.checkNotificationPermission();
+    if (perm != NotificationPermission.granted) {
+      await FlutterForegroundTask.requestNotificationPermission();
+    }
+    return await FlutterForegroundTask.checkNotificationPermission() ==
+        NotificationPermission.granted;
+  }
+
+  static Future<void> requestBatteryExemption() async {
+    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    }
+  }
+
+  static Future<bool> get isRunning => FlutterForegroundTask.isRunningService;
+
+  static Future<void> start() async {
+    if (await FlutterForegroundTask.isRunningService) {
+      await FlutterForegroundTask.restartService();
+      return;
+    }
+    await FlutterForegroundTask.startService(
+      serviceId: 7799,
+      serviceTypes: [ForegroundServiceTypes.remoteMessaging],
+      notificationTitle: 'cmux',
+      notificationText: 'Connected for notifications',
+      callback: notifyServiceStartCallback,
+    );
+  }
+
+  static Future<void> stop() => FlutterForegroundTask.stopService();
+
+  /// Shows one cmux notification as an Android notification.
+  static Future<void> show(Map<String, dynamic> n) async {
+    final title = (n['title'] as String?)?.trim();
+    final body = [
+      n['subtitle'],
+      n['body'],
+    ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ');
+    final tab = n['tab_title'] as String?;
+    final id =
+        (n['id'] as String? ?? '${DateTime.now().millisecondsSinceEpoch}')
+            .hashCode &
+        0x7fffffff;
+    await plugin.show(
+      id: id,
+      title: title?.isNotEmpty == true ? title : 'cmux',
+      body: [
+        if (body.isNotEmpty) body,
+        if (tab != null && tab.isNotEmpty) tab,
+      ].join('\n'),
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelId,
+          'Agent notifications',
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.message,
+          styleInformation: BigTextStyleInformation(
+            body.isEmpty ? (tab ?? '') : '$body${tab != null ? '\n$tab' : ''}',
+          ),
+          subText: tab,
+          autoCancel: true,
+        ),
+      ),
+      payload: jsonEncode({
+        'workspace_id': n['workspace_id'],
+        'surface_id': n['surface_id'],
+        'id': n['id'],
+      }),
+    );
+  }
+}
+
+@pragma('vm:entry-point')
+void notifyServiceStartCallback() {
+  FlutterForegroundTask.setTaskHandler(_EventsTaskHandler());
+}
+
+class _EventsTaskHandler extends TaskHandler {
+  StreamSubscription<BridgeEvent>? _sub;
+  bool _stopped = false;
+  int _backoff = 1;
+  DateTime _lastEvent = DateTime.now();
+
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    await NotifyService._initPlugin();
+    _connect();
+  }
+
+  Future<void> _connect() async {
+    if (_stopped) return;
+    final conn = await BridgeConnection.loadForService();
+    if (conn == null) {
+      FlutterForegroundTask.updateService(notificationText: 'Not configured');
+      return;
+    }
+    _sub?.cancel();
+    _sub = bridgeEvents(conn).listen(
+      (e) {
+        _backoff = 1;
+        _lastEvent = DateTime.now();
+        if (e.event == 'hello') {
+          FlutterForegroundTask.updateService(
+            notificationText: 'Connected to ${conn.host}',
+          );
+        } else if (e.event == 'notification') {
+          NotifyService.show(e.data);
+          FlutterForegroundTask.sendDataToMain({'type': 'notification'});
+        }
+      },
+      onError: (_) => _retry(conn),
+      onDone: () => _retry(conn),
+      cancelOnError: true,
+    );
+  }
+
+  void _retry(BridgeConnection conn) {
+    if (_stopped) return;
+    FlutterForegroundTask.updateService(
+      notificationText: 'Reconnecting to ${conn.host}…',
+    );
+    final delay = Duration(seconds: min(60, _backoff));
+    _backoff = min(60, _backoff * 2);
+    Future.delayed(delay, _connect);
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {
+    // Watchdog: the stream should see a ping every 20s.
+    if (DateTime.now().difference(_lastEvent) > const Duration(seconds: 90)) {
+      _lastEvent = DateTime.now();
+      _connect();
+    }
+  }
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _stopped = true;
+    await _sub?.cancel();
+  }
+
+  @override
+  void onNotificationPressed() {
+    FlutterForegroundTask.launchApp();
+  }
+}
