@@ -136,6 +136,11 @@ class ThemeController extends ChangeNotifier {
   Color get surfaceHigh => Color.lerp(bg, _ink, isDark ? 0.11 : 0.08)!;
   Color get divider => Color.lerp(bg, _ink, isDark ? 0.14 : 0.12)!;
 
+  /// Claude Code's own color for inline code and links. It's fixed by Claude
+  /// Code, not taken from the terminal palette.
+  Color get claudeCode =>
+      isDark ? const Color(0xFFB1B9F9) : const Color(0xFF5769F7);
+
   /// ANSI colors from the palette, with fallbacks.
   Color get red => _theme.paletteAt(1, const Color(0xFFE5534B));
   Color get green => _theme.paletteAt(2, const Color(0xFF57AB5A));

@@ -180,8 +180,11 @@ MarkdownStyleSheet chatMarkdownSheet(
     h4: bold,
     h5: bold,
     h6: bold,
-    a: body.copyWith(color: t.blue, decoration: TextDecoration.underline),
-    code: body.copyWith(color: t.blue, backgroundColor: Colors.transparent),
+    a: body.copyWith(color: t.claudeCode, decoration: TextDecoration.underline),
+    code: body.copyWith(
+      color: t.claudeCode,
+      backgroundColor: Colors.transparent,
+    ),
     codeblockPadding: const EdgeInsets.all(8),
     codeblockDecoration: BoxDecoration(
       color: t.surface,
