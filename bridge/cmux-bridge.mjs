@@ -310,9 +310,10 @@ const ALLOWED_METHODS = new Set([
   'mobile.workspace.list',
   'extension.sidebar.snapshot',
   // terminals
-  // Read-only replay; viewport/resize methods are left out on purpose so the
-  // phone can never change the Mac terminal's size.
+  // A replay with viewport params joins as a phone-sized viewer (only when the
+  // user turns on "Fit to phone" for that tab); disconnect gives the size back.
   'terminal.replay',
+  'terminal.participant.disconnect',
   'terminal.paste',
   'terminal.scroll',
   'surface.read_text',

@@ -398,6 +398,23 @@ Future<void> showTabActions(
             title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(s.kind),
           ),
+          // Not for a tab showing Claude's conversation: that is laid out
+          // for the phone already.
+          if (s.isTerminal && app.transcripts[s.id]?.available != true)
+            SwitchListTile(
+              secondary: const Icon(Icons.fit_screen),
+              value: app.fitToPhone(s.id),
+              title: const Text('Fit to phone'),
+              subtitle: const Text(
+                'Size the Mac terminal to the phone while you view it here, '
+                'so programs lay out for the phone. It gets its size back '
+                'when you leave.',
+              ),
+              onChanged: (v) {
+                app.setFitToPhone(s.id, v);
+                Navigator.pop(c);
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.edit),
             title: const Text('Rename tab'),

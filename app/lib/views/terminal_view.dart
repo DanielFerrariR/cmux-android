@@ -15,8 +15,9 @@ import 'rewrap.dart';
 /// One terminal tab, laid out for the phone without resizing the Mac terminal:
 /// a native chat view when a Claude Code session runs in it (from its
 /// transcript), otherwise the live terminal re-wrapped to the phone's width.
-/// Only when the user turns on "Resize to phone" does the tab hold a
-/// phone-sized viewport on the Mac terminal (for vim, htop, menus).
+/// Only when the user turns on "Fit to phone" does the tab hold a
+/// phone-sized viewport on the Mac terminal, so programs lay themselves out
+/// for the phone (vim, htop, long output), while the tab is on screen.
 class TerminalTab extends StatefulWidget {
   const TerminalTab({
     super.key,
@@ -60,6 +61,12 @@ class _TerminalTabState extends State<TerminalTab>
   double _baseFontSize = 12;
   Map<String, dynamic>? _inputState;
   int _inputStateTick = 0;
+
+  // Fit to phone.
+  Size? _viewSize;
+  String? _clientId; // set while we hold a phone viewport on the Mac
+  DateTime? _fitSince; // when we asked cmux to size the terminal to us
+  int _transitionErrors = 0;
   List<TranscriptMessage>? _messages;
   String? _transcriptVersion;
   bool _hasTranscript = false;
@@ -112,21 +119,72 @@ class _TerminalTabState extends State<TerminalTab>
     } else {
       _timer?.cancel();
       _timer = null;
+      _releaseViewport();
     }
   }
 
+  bool get _fit => _app.fitToPhone(widget.surface.id);
+
+  /// Gives the Mac terminal its size back, if we hold a viewport.
+  void _releaseViewport() {
+    final id = _clientId;
+    if (id == null) return;
+    _clientId = null;
+    _fitSince = null;
+    _app.client.releaseViewport(widget.surface.id, id);
+  }
+
+  /// The phone's terminal size at the current font size.
+  ({int cols, int rows})? _phoneViewport() {
+    final size = _viewSize;
+    if (size == null) return null;
+    final cell = measureCell(_fontSize);
+    return (
+      cols: max(20, (size.width / cell.width).floor()),
+      rows: max(8, (size.height / cell.height).floor()),
+    );
+  }
+
   Future<void> _tick() async {
-    if (_inflight || !mounted || !widget.active || !_app.isForeground) return;
+    if (_inflight || !mounted || !widget.active || !_app.isForeground) {
+      if (!_app.isForeground) _releaseViewport();
+      return;
+    }
     _inflight = true;
     try {
-      // Read-only: the Mac terminal keeps its size; the phone re-wraps.
-      final result = await _app.client.replay(widget.surface.id);
-      if (!mounted || !widget.active || _disposed) return;
+      final vp = _fit ? _phoneViewport() : null;
+      final Map<String, dynamic> result;
+      if (vp != null) {
+        if (_clientId == null) {
+          _clientId =
+              'android-${_app.deviceTag}-${Random().nextInt(1 << 32).toRadixString(16)}';
+          _fitSince = DateTime.now();
+        }
+        result = await _app.client.replay(
+          widget.surface.id,
+          clientId: _clientId,
+          columns: vp.cols,
+          rows: vp.rows,
+        );
+      } else {
+        // Read-only: the Mac terminal keeps its size; the phone re-wraps.
+        _releaseViewport();
+        result = await _app.client.replay(widget.surface.id);
+      }
+      _transitionErrors = 0;
+      if (!mounted || !widget.active || _disposed) {
+        // Left the tab while the request was out: give the size back.
+        _releaseViewport();
+        return;
+      }
       final grid = RenderGrid.fromReplay(result);
       if (grid != null) {
         if (grid.theme != null) _app.theme.update(grid.theme!);
         final sig = grid.signature;
-        if (sig != _gridSig || _error != null) {
+        // Waiting for cmux to fit the terminal: redraw anyway, so the
+        // fallback shows up once the wait runs out.
+        final fitting = vp != null && grid.columns != vp.cols;
+        if (sig != _gridSig || _error != null || fitting) {
           setState(() {
             _grid = grid;
             _gridSig = sig;
@@ -140,7 +198,20 @@ class _TerminalTabState extends State<TerminalTab>
         _refreshTranscript();
       }
     } on BridgeException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (e.code == 'detached') {
+        // cmux dropped our viewer (e.g. the Mac took the size back): join
+        // again with a fresh id on the next tick.
+        _clientId = null;
+      } else if (e.code == 'viewport_transition') {
+        // cmux is still resizing for us: keep the last frame, and start over
+        // if it never settles.
+        if (++_transitionErrors > 12) {
+          _clientId = null;
+          _transitionErrors = 0;
+        }
+      } else if (mounted) {
+        setState(() => _error = e.message);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -223,6 +294,7 @@ class _TerminalTabState extends State<TerminalTab>
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _releaseViewport();
     _flashSub?.cancel();
     _flash.dispose();
     super.dispose();
@@ -305,6 +377,7 @@ class _TerminalTabState extends State<TerminalTab>
     child: LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth - 8, constraints.maxHeight - 4);
+        _viewSize = size;
         if (showChat) return _buildChat(theme, size);
         if (waitForChat) {
           return Center(
@@ -320,7 +393,7 @@ class _TerminalTabState extends State<TerminalTab>
         }
         return GestureDetector(
           // Pinch to change the font size; rows re-wrap to the new
-          // column count (or the terminal is resized, if asked).
+          // column count (or, fitted, the Mac terminal is sized to it).
           onScaleStart: (_) => _baseFontSize = _fontSize,
           onScaleUpdate: (d) {
             final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
@@ -442,6 +515,7 @@ class _TerminalTabState extends State<TerminalTab>
             : Icon(Icons.cloud_off, color: theme.muted),
       );
     }
+    if (_fit) return _buildFitted(theme, grid);
     // The Mac terminal keeps its size; re-wrap its text for the phone.
     final cell = measureCell(_fontSize);
     var source = gridRunRows(grid, theme.terminal, _fontSize);
@@ -455,6 +529,56 @@ class _TerminalTabState extends State<TerminalTab>
     );
     return ListView.builder(
       reverse: true, // anchored to the bottom like a terminal
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+      itemCount: rows.length,
+      itemExtent: cell.height,
+      itemBuilder: (context, i) =>
+          TerminalRow(runs: rows[rows.length - 1 - i], cell: cell),
+    );
+  }
+
+  /// Fitted: the terminal is the phone's size, so its rows are shown as they
+  /// are. Until cmux has resized it, a frame is still Mac-wide: wait for the
+  /// fitted one rather than show the old screen, and if it takes too long,
+  /// shrink the frame to the width instead of cutting it off.
+  Widget _buildFitted(ThemeController theme, RenderGrid grid) {
+    final vp = _phoneViewport();
+    final since = _fitSince;
+    final stale = vp != null && grid.columns != vp.cols;
+    if (stale &&
+        (since == null ||
+            DateTime.now().difference(since) < const Duration(seconds: 4))) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: theme.accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Fitting to phone…',
+              style: TextStyle(color: theme.muted, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+    final width = _viewSize?.width ?? 0;
+    final perPoint = measureCell(10).width / 10;
+    final fontSize = grid.columns * measureCell(_fontSize).width > width + 0.5
+        ? ((width / (grid.columns * perPoint) * 2).floorToDouble() / 2)
+              .clamp(3.0, _fontSize)
+        : _fontSize;
+    final cell = measureCell(fontSize);
+    final rows = gridRunRows(grid, theme.terminal, fontSize);
+    return ListView.builder(
+      reverse: true,
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
       itemCount: rows.length,
       itemExtent: cell.height,

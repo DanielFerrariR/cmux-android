@@ -41,6 +41,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   >
   transcripts = {};
 
+  /// Terminal tabs the user fits to the phone: while one is on screen, the
+  /// Mac terminal is sized to the phone. Off by default.
+  final Set<String> _fitToPhone = {};
+  bool fitToPhone(String surfaceId) => _fitToPhone.contains(surfaceId);
+  void setFitToPhone(String surfaceId, bool on) {
+    on ? _fitToPhone.add(surfaceId) : _fitToPhone.remove(surfaceId);
+    notifyListeners();
+  }
+
+  /// Random per app run, for this phone's terminal viewer ids.
+  final String deviceTag = List.generate(
+    8,
+    (_) => Random.secure().nextInt(16).toRadixString(16),
+  ).join();
+
   /// Groups collapsed or expanded on the phone (starts as on the Mac).
   final Map<String, bool> _groupCollapsed = {};
   bool groupCollapsed(WorkspaceGroup g) => _groupCollapsed[g.id] ?? g.collapsed;

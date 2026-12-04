@@ -12,6 +12,7 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 - **Laid out for the phone, without touching the Mac.** Your Mac terminals keep their size and formatting:
   - **Claude Code tabs** show the conversation as a native chat built from the session transcript. Markdown is laid out for the phone's width, tables are stacked like Claude does on a narrow terminal, and tool calls are compact one-liners. Under the conversation, the live part of Claude's screen (spinner, tips, context left, mode line) is shown; when Claude asks something (a permission or a menu), the live prompt appears there with quick-reply chips.
   - **Other terminals** show cmux's own render grid (exact colors, bold/italic/underline, cursor, scrollback) re-wrapped to the phone: paragraphs are re-joined and wrapped at word boundaries, and rule lines are cut to fit. Pinch to change the font size.
+  - **Fit to phone** (long-press a terminal tab) sizes the Mac terminal to the phone while you view that tab, so the shell and programs such as vim or htop lay themselves out for the phone. The terminal is narrow on the Mac meanwhile, and gets its size back when you leave the tab, background the app, or turn it off. Off by default.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
 - **Typing on a phone keyboard.**
   - A compose box sends a message plus Enter; long-press Send to send it without Enter. Multi-line text is pasted.
@@ -134,7 +135,7 @@ Without these secrets the workflow fails instead of publishing an APK that can't
 - **One Mac at a time.**
 - **Browser tabs are frame-based** (about one frame a second), not a video stream, and show a separate copy of the page, not the Mac's tab itself.
 - **Tabs that are neither terminals, markdown nor browsers** (diff, file preview…) show a snapshot of the cmux window.
-- **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay`). A cmux update could change them.
+- **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay` and its viewport reports). A cmux update could change them.
 
 ## License
 

@@ -127,18 +127,48 @@ class BridgeClient {
 
   // Terminal -----------------------------------------------------------------
 
-  /// The terminal's screen and scrollback. Read-only: it never joins as a
-  /// viewer, so the Mac terminal keeps its size.
+  /// The terminal's screen and scrollback. Without a viewport it is
+  /// read-only and the Mac terminal keeps its size. With [clientId],
+  /// [columns] and [rows] the phone joins as a viewer of that size, and cmux
+  /// sizes the terminal to it (Fit to phone).
   Future<Map<String, dynamic>> replay(
     String surfaceId, {
     int scrollback = 300,
+    String? clientId,
+    int? columns,
+    int? rows,
   }) async {
-    final r = await rpc('terminal.replay', {
+    final params = <String, dynamic>{
       'surface_id': surfaceId,
       'anchor': 'screen',
       'max_scrollback_rows': scrollback,
-    });
+    };
+    if (clientId != null && columns != null && rows != null) {
+      params.addAll({
+        'client_id': clientId,
+        'viewport_columns': columns,
+        'viewport_rows': rows,
+        'device_kind': 'iphone', // the handheld kind cmux knows
+        'device_name': 'Android phone',
+        'device_id': clientId,
+      });
+    }
+    final r = await rpc('terminal.replay', params);
     return (r as Map).cast<String, dynamic>();
+  }
+
+  /// Leaves the viewer joined by [replay], so the Mac terminal gets its size
+  /// back.
+  Future<void> releaseViewport(String surfaceId, String clientId) async {
+    try {
+      await rpc('terminal.participant.disconnect', {
+        'surface_id': surfaceId,
+        'participant_id': 'mobile:$clientId',
+        'client_id': clientId,
+      });
+    } catch (_) {
+      // Best effort: cmux also drops viewers that stop reporting.
+    }
   }
 
   Future<void> sendText(String surfaceId, String text) =>
