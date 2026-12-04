@@ -343,7 +343,6 @@ class _TabStripState extends State<_TabStrip> {
   ) {
     final key = _keys.putIfAbsent(s.id, () => GlobalKey());
     final agent = ws.agentFor(s.id);
-    final unread = app.state?.unreadForSurface(s.id) ?? 0;
     return Padding(
       key: key,
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
@@ -357,8 +356,8 @@ class _TabStripState extends State<_TabStrip> {
           decoration: BoxDecoration(
             color: selected ? t.surfaceHigh : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            // No attention ring, like cmux: the status icon and unread
-            // badge on the tab say what needs you.
+            // No ring or dot, like cmux: the sidebar card says what needs
+            // you.
             border: Border.all(
               color: selected ? t.divider : Colors.transparent,
             ),
@@ -399,17 +398,6 @@ class _TabStripState extends State<_TabStrip> {
                   ),
                 ),
               ),
-              if (unread > 0) ...[
-                const SizedBox(width: 5),
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: t.attention,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -819,11 +807,19 @@ class _GroupHeader extends StatelessWidget {
     final selected =
         group.anchorId != null && group.anchorId == app.selectedWorkspaceId;
     final collapsed = app.groupCollapsed(group);
-    final color = selected ? t.onHighlight : t.fg;
+    // Like cmux: a selected group header gets a quiet grey fill, not the
+    // workspace highlight color.
+    final color = t.fg;
+    final unread = group.anchorId == null
+        ? 0
+        : app.state?.notifications
+                  .where((n) => !n.isRead && n.workspaceId == group.anchorId)
+                  .length ??
+              0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
-        color: selected ? t.highlight : Colors.transparent,
+        color: selected ? t.surfaceHigh : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -847,13 +843,13 @@ class _GroupHeader extends StatelessWidget {
                     child: Icon(
                       collapsed ? Icons.chevron_right : Icons.expand_more,
                       size: 18,
-                      color: selected ? color : t.muted,
+                      color: t.muted,
                     ),
                   ),
                 ),
-                Icon(Icons.folder, size: 16, color: selected ? color : t.muted),
+                Icon(Icons.folder, size: 16, color: t.muted),
                 const SizedBox(width: 8),
-                Expanded(
+                Flexible(
                   child: Text(
                     group.name,
                     maxLines: 1,
@@ -865,6 +861,30 @@ class _GroupHeader extends StatelessWidget {
                     ),
                   ),
                 ),
+                // The header stands for the group's own workspace, so its
+                // unread count goes here, after the name as in cmux.
+                if (unread > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.attention,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      '$unread',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: t.onAttention,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
               ],
             ),
           ),
@@ -940,20 +960,8 @@ class _WorkspaceCard extends StatelessWidget {
                                   color: mutedColor,
                                 ),
                               ),
-                            Expanded(
-                              child: Text(
-                                ws.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                  color: titleColor,
-                                ),
-                              ),
-                            ),
+                            // Like cmux: the unread count leads the title.
                             if (unread > 0) ...[
-                              const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -972,13 +980,29 @@ class _WorkspaceCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                             ],
+                            Expanded(
+                              child: Text(
+                                ws.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: titleColor,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                         if (ws.description != null)
                           _line(t, ws.description!, mutedColor),
-                        // Like cmux: one line per status entry, then the
+                        // Like cmux: the latest notification first, then one
+                        // line per status entry, then the
                         // branch, then the folder.
+                        if (unread > 0 && ws.latestNotification != null)
+                          _line(t, ws.latestNotification!, onFill ?? t.fg),
                         if (ws.statusEntries.isNotEmpty)
                           for (final e in ws.statusEntries)
                             _status(
@@ -997,8 +1021,6 @@ class _WorkspaceCard extends StatelessWidget {
                                 (ws.anyNeedsInput ? t.warning : t.attention),
                             onFill ?? mutedColor,
                           ),
-                        if (unread > 0 && ws.latestNotification != null)
-                          _line(t, ws.latestNotification!, mutedColor),
                         if (branch != null ||
                             ws.ports.isNotEmpty ||
                             ws.pullRequests.isNotEmpty)
