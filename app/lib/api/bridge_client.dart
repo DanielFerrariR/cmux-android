@@ -237,8 +237,9 @@ class BridgeClient {
 
   Future<void> markSurfaceRead(String workspaceId, String surfaceId) async {
     try {
+      // cmux takes the workspace as tab_id; surface_id narrows it to the tab.
       await rpc('notification.mark_read', {
-        'workspace_id': workspaceId,
+        'tab_id': workspaceId,
         'surface_id': surfaceId,
       });
     } catch (_) {}
