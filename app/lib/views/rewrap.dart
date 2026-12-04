@@ -247,8 +247,9 @@ class _Line {
 }
 
 /// The live bottom block of a Claude Code screen: the spinner or "done" line
-/// and notes like "5% until auto-compact", the ❯ input box between its rules,
-/// and the status lines under it. Empty if the screen has no input box.
+/// and notes like "5% until auto-compact" above the ❯ input box, and the
+/// status lines under it. The input box itself is left out (the phone has its
+/// own input field). Empty if the screen has no input box.
 List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
   final text = [for (final r in screenRows) _Line.fromRuns(r).text];
   final lines = [for (final r in screenRows) _Line.fromRuns(r)];
@@ -268,6 +269,16 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
   for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
     if (lines[i].isRule) {
       start = i;
+      break;
+    }
+  }
+  // The box: from its top rule to the rule under the (possibly multi-line)
+  // input.
+  final boxTop = start;
+  var boxBottom = prompt;
+  for (var i = prompt + 1; i <= end; i++) {
+    if (lines[i].isRule) {
+      boxBottom = i;
       break;
     }
   }
@@ -295,6 +306,7 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
   final out = <List<TerminalRun>>[];
   var blank = false;
   for (var k = start; k <= end; k++) {
+    if (k >= boxTop && k <= boxBottom) continue;
     if (lines[k].isBlank) {
       if (blank) continue; // collapse runs of blank rows
       blank = true;

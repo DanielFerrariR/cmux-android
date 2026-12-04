@@ -85,14 +85,7 @@ void main() {
         '',
         '',
       ]),
-      [
-        '· Finagling… (23s)',
-        '${' ' * 25}5% left',
-        '$rule name ─',
-        '❯ my draft',
-        rule,
-        '  ⏵⏵ auto mode on',
-      ],
+      ['· Finagling… (23s)', '${' ' * 25}5% left', '  ⏵⏵ auto mode on'],
     );
     expect(block(['just a shell \$ ']), isEmpty);
     expect(
@@ -105,7 +98,7 @@ void main() {
         '❯ ',
         rule,
       ]),
-      ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', '', rule, '❯ ', rule],
+      ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', ''],
     );
   });
 }
