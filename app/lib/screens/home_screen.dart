@@ -570,15 +570,17 @@ class _Sidebar extends StatefulWidget {
 }
 
 class _SidebarState extends State<_Sidebar> {
-  /// Reorder mode: rows get drag handles (long-press keeps its menus).
-  bool _reorder = false;
   bool _busy = false;
+
+  // Long-press, like a phone's home screen: hold a row and it lifts; move to
+  // drag it, or let go without moving for its menu.
+  Offset? _downAt;
+  double _moved = 0;
 
   @override
   Widget build(BuildContext context) {
     final app = AppStateScope.of(context);
     final t = CmuxTheme.of(context);
-    final workspaces = app.state?.workspaces ?? const <WorkspaceInfo>[];
     return Drawer(
       width: MediaQuery.of(context).size.width * 0.86,
       shape: const RoundedRectangleBorder(),
@@ -607,15 +609,6 @@ class _SidebarState extends State<_Sidebar> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: t.muted),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      _reorder ? Icons.check : Icons.swap_vert,
-                      size: 20,
-                      color: _reorder ? t.accent : null,
-                    ),
-                    tooltip: _reorder ? 'Done' : 'Reorder',
-                    onPressed: () => setState(() => _reorder = !_reorder),
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings_outlined, size: 20),
@@ -671,15 +664,9 @@ class _SidebarState extends State<_Sidebar> {
             const SizedBox(height: 6),
             if (_busy) LinearProgressIndicator(minHeight: 2, color: t.accent),
             Expanded(
-              child: _reorder && app.state != null
-                  ? _reorderList(app, t)
-                  : RefreshIndicator(
-                      onRefresh: app.refresh,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-                        children: _sidebarItems(app, workspaces),
-                      ),
-                    ),
+              child: app.state != null
+                  ? RefreshIndicator(onRefresh: app.refresh, child: _list(app))
+                  : const SizedBox(),
             ),
           ],
         ),
@@ -687,88 +674,77 @@ class _SidebarState extends State<_Sidebar> {
     );
   }
 
-  /// The sidebar with a drag handle on each row. Drop a workspace under a
-  /// group's header or between its members to put it in the group, outside
-  /// to take it out; drag a header to move the whole group.
-  Widget _reorderList(AppState app, ThemeController t) {
-    final s = app.state!;
-    final rows = sidebarRows(s, app.groupCollapsed);
-    return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-      buildDefaultDragHandles: false,
-      itemCount: rows.length,
-      // [to] is already the index in the list without the dragged row.
-      onReorderItem: (from, to) async {
-        if (_busy || to == from) return;
-        final want = dropResult(s, app.groupCollapsed, from, to);
-        final messenger = ScaffoldMessenger.of(context);
-        setState(() => _busy = true);
-        try {
-          await applyOrder(app, want);
-        } catch (e) {
-          messenger.showSnackBar(SnackBar(content: Text('$e')));
-          await app.refresh(force: true);
-        } finally {
-          if (mounted) setState(() => _busy = false);
-        }
-      },
-      itemBuilder: (context, i) {
-        final r = rows[i];
-        final Widget body;
-        final String key;
-        if (r.isHeader) {
-          body = _GroupHeader(group: r.header!);
-          key = 'g:${r.header!.id}';
-        } else {
-          final ws = s.workspace(r.workspace)!;
-          body = Padding(
-            padding: EdgeInsets.only(left: r.group != null ? 16 : 0),
-            child: _WorkspaceCard(ws: ws),
-          );
-          key = 'w:${ws.id}';
-        }
-        return Row(
-          key: ValueKey(key),
-          children: [
-            Expanded(child: IgnorePointer(child: body)),
-            ReorderableDragStartListener(
-              index: i,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Icon(Icons.drag_handle, color: t.muted),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// Workspaces in sidebar order. Like cmux, a group shows as a folder header
   /// (its anchor workspace) with its members indented under it.
-  List<Widget> _sidebarItems(AppState app, List<WorkspaceInfo> workspaces) {
-    final items = <Widget>[];
-    final shown = <String>{};
-    for (final ws in workspaces) {
-      final g = app.state?.group(ws.groupId);
-      if (g == null) {
-        items.add(_WorkspaceCard(ws: ws));
-        continue;
-      }
-      if (!shown.add(g.id)) continue;
-      items.add(_GroupHeader(group: g));
-      if (app.groupCollapsed(g)) continue;
-      for (final m in workspaces) {
-        if (m.groupId != g.id || m.id == g.anchorId) continue;
-        items.add(
-          Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: _WorkspaceCard(ws: m),
-          ),
-        );
-      }
-    }
-    return items;
+  ///
+  /// Hold a row to drag it: drop a workspace under a group's header or
+  /// between its members to put it in the group, outside to take it out;
+  /// a header moves the whole group. Let go without moving for the menu.
+  Widget _list(AppState app) {
+    final s = app.state!;
+    final rows = sidebarRows(s, app.groupCollapsed);
+    return Listener(
+      onPointerDown: (e) {
+        _downAt = e.position;
+        _moved = 0;
+      },
+      onPointerMove: (e) {
+        final d = _downAt == null ? 0.0 : (e.position - _downAt!).distance;
+        if (d > _moved) _moved = d;
+      },
+      child: ReorderableListView.builder(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+        physics: const AlwaysScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        itemCount: rows.length,
+        onReorderStart: (_) => HapticFeedback.mediumImpact(),
+        onReorderEnd: (i) {
+          if (_moved > 10 || i >= rows.length) return;
+          final r = rows[i];
+          if (r.isHeader) {
+            _groupActions(context, r.header!);
+          } else {
+            final ws = s.workspace(r.workspace);
+            if (ws != null) _WorkspaceCard.workspaceActions(context, ws);
+          }
+        },
+        // [to] is already the index in the list without the dragged row.
+        onReorderItem: (from, to) async {
+          if (_busy || to == from || _moved <= 10) return;
+          final want = dropResult(s, app.groupCollapsed, from, to);
+          final messenger = ScaffoldMessenger.of(context);
+          setState(() => _busy = true);
+          try {
+            await applyOrder(app, want);
+          } catch (e) {
+            messenger.showSnackBar(SnackBar(content: Text('$e')));
+            await app.refresh(force: true);
+          } finally {
+            if (mounted) setState(() => _busy = false);
+          }
+        },
+        itemBuilder: (context, i) {
+          final r = rows[i];
+          final Widget body;
+          final String key;
+          if (r.isHeader) {
+            body = _GroupHeader(group: r.header!);
+            key = 'g:${r.header!.id}';
+          } else {
+            body = Padding(
+              padding: EdgeInsets.only(left: r.group != null ? 16 : 0),
+              child: _WorkspaceCard(ws: s.workspace(r.workspace)!),
+            );
+            key = 'w:${r.workspace}';
+          }
+          return ReorderableDelayedDragStartListener(
+            key: ValueKey(key),
+            index: i,
+            child: body,
+          );
+        },
+      ),
+    );
   }
 
   /// An empty group (cmux gives it its own workspace), in the folder of the
@@ -931,7 +907,6 @@ class _GroupHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onLongPress: () => _groupActions(context, group),
           onTap: group.anchorId == null
               ? () => app.toggleGroup(group)
               : () {
@@ -1036,7 +1011,6 @@ class _WorkspaceCard extends StatelessWidget {
             app.selectWorkspace(ws.id);
             Navigator.pop(context);
           },
-          onLongPress: () => _workspaceActions(context, ws),
           // No ring, like cmux: the status line shows what needs you, and
           // only the selected workspace gets a fill.
           child: IntrinsicHeight(
@@ -1261,7 +1235,10 @@ class _WorkspaceCard extends StatelessWidget {
         ],
       );
 
-  Future<void> _workspaceActions(BuildContext from, WorkspaceInfo ws) async {
+  static Future<void> workspaceActions(
+    BuildContext from,
+    WorkspaceInfo ws,
+  ) async {
     // Same as showTabActions: don't depend on the card staying mounted.
     final context = Navigator.of(from).context;
     final app = AppStateScope.read(context);
