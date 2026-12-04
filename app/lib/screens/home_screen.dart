@@ -469,7 +469,7 @@ Future<void> showTabActions(
       final ok = await confirm(
         context,
         'Close "${s.title}"?',
-        'This closes the tab on the Mac too.',
+        'This closes the tab on the Mac too, ending anything running in it.',
       );
       if (ok) await app.client.closeSurface(s.id);
     }

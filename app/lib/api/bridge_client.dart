@@ -183,8 +183,10 @@ class BridgeClient {
     'focus': false,
   });
 
+  /// The phone asks for confirmation first, so this also closes tabs with a
+  /// running program (cmux otherwise refuses with confirmation_required).
   Future<dynamic> closeSurface(String surfaceId) =>
-      rpc('surface.close', {'surface_id': surfaceId});
+      rpc('surface.close', {'surface_id': surfaceId, 'force': true});
 
   Future<dynamic> renameSurface(String surfaceId, String title) => rpc(
     'tab.action',
