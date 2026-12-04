@@ -765,7 +765,6 @@ class _WorkspaceCard extends StatelessWidget {
             .where((n) => !n.isRead && n.workspaceId == ws.id)
             .length ??
         ws.unreadCount;
-    final attention = unread > 0 || ws.anyNeedsInput;
     // Like cmux: the selected workspace is filled with the theme color.
     final onFill = selected ? t.onHighlight : null;
     final titleColor = onFill ?? t.fg;
@@ -789,176 +788,164 @@ class _WorkspaceCard extends StatelessWidget {
             Navigator.pop(context);
           },
           onLongPress: () => _workspaceActions(context, ws),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: attention ? t.flash : Colors.transparent,
-                width: attention ? 1.5 : 1,
-              ),
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    width: 4,
-                    margin: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: ws.customColor ?? Colors.transparent,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+          // No ring, like cmux: the status line shows what needs you, and
+          // only the selected workspace gets a fill.
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: ws.customColor ?? Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              if (ws.isPinned)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 4),
-                                  child: Icon(
-                                    Icons.push_pin,
-                                    size: 12,
-                                    color: mutedColor,
-                                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (ws.isPinned)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Icon(
+                                  Icons.push_pin,
+                                  size: 12,
+                                  color: mutedColor,
                                 ),
-                              Expanded(
+                              ),
+                            Expanded(
+                              child: Text(
+                                ws.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: titleColor,
+                                ),
+                              ),
+                            ),
+                            if (ws.isSelectedOnMac)
+                              Tooltip(
+                                message: 'Active on the Mac',
+                                child: Icon(
+                                  Icons.desktop_mac_outlined,
+                                  size: 13,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            if (unread > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.attention,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
                                 child: Text(
-                                  ws.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  '$unread',
                                   style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    color: titleColor,
+                                    fontSize: 11,
+                                    color: t.onAttention,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                              if (ws.isSelectedOnMac)
-                                Tooltip(
-                                  message: 'Active on the Mac',
-                                  child: Icon(
-                                    Icons.desktop_mac_outlined,
-                                    size: 13,
-                                    color: mutedColor,
-                                  ),
+                            ],
+                          ],
+                        ),
+                        if (ws.description != null)
+                          _line(t, ws.description!, mutedColor),
+                        if (status != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  ws.anyNeedsInput
+                                      ? Icons.front_hand
+                                      : Icons.bolt,
+                                  size: 13,
+                                  color:
+                                      onFill ??
+                                      (ws.anyNeedsInput
+                                          ? t.warning
+                                          : t.attention),
                                 ),
-                              if (unread > 0) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: t.attention,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
+                                const SizedBox(width: 4),
+                                Flexible(
                                   child: Text(
-                                    '$unread',
+                                    status,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 11,
-                                      color: t.onAttention,
-                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: onFill ?? t.fg,
                                     ),
                                   ),
                                 ),
                               ],
-                            ],
+                            ),
                           ),
-                          if (ws.description != null)
-                            _line(t, ws.description!, mutedColor),
-                          if (status != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    ws.anyNeedsInput
-                                        ? Icons.front_hand
-                                        : Icons.bolt,
-                                    size: 13,
-                                    color:
-                                        onFill ??
-                                        (ws.anyNeedsInput
-                                            ? t.warning
-                                            : t.attention),
+                        if (branch != null ||
+                            ws.ports.isNotEmpty ||
+                            ws.pullRequests.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                if (branch != null)
+                                  _meta(
+                                    t,
+                                    mutedColor,
+                                    Icons.call_split,
+                                    '${branch.branch}${branch.dirty ? '*' : ''}',
                                   ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      status,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: onFill ?? t.fg,
-                                      ),
-                                    ),
+                                if (ws.pullRequests.isNotEmpty)
+                                  _meta(
+                                    t,
+                                    mutedColor,
+                                    Icons.merge_type,
+                                    'PR ${_prLabel(ws.pullRequests.first)}',
                                   ),
-                                ],
-                              ),
+                                if (ws.ports.isNotEmpty)
+                                  _meta(
+                                    t,
+                                    mutedColor,
+                                    Icons.lan_outlined,
+                                    ws.ports
+                                        .take(3)
+                                        .map((p) => ':$p')
+                                        .join(' '),
+                                  ),
+                              ],
                             ),
-                          if (branch != null ||
-                              ws.ports.isNotEmpty ||
-                              ws.pullRequests.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 2,
-                                children: [
-                                  if (branch != null)
-                                    _meta(
-                                      t,
-                                      mutedColor,
-                                      Icons.call_split,
-                                      '${branch.branch}${branch.dirty ? '*' : ''}',
-                                    ),
-                                  if (ws.pullRequests.isNotEmpty)
-                                    _meta(
-                                      t,
-                                      mutedColor,
-                                      Icons.merge_type,
-                                      'PR ${_prLabel(ws.pullRequests.first)}',
-                                    ),
-                                  if (ws.ports.isNotEmpty)
-                                    _meta(
-                                      t,
-                                      mutedColor,
-                                      Icons.lan_outlined,
-                                      ws.ports
-                                          .take(3)
-                                          .map((p) => ':$p')
-                                          .join(' '),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          if (preview != null)
-                            _line(t, preview, mutedColor, italic: true),
-                          if (ws.cwd != null &&
-                              status == null &&
-                              branch == null)
-                            _line(
-                              t,
-                              ws.cwd!.replaceFirst(
-                                RegExp(r'^/Users/[^/]+'),
-                                '~',
-                              ),
-                              mutedColor,
-                              mono: true,
-                            ),
-                        ],
-                      ),
+                          ),
+                        if (preview != null)
+                          _line(t, preview, mutedColor, italic: true),
+                        if (ws.cwd != null && status == null && branch == null)
+                          _line(
+                            t,
+                            ws.cwd!.replaceFirst(RegExp(r'^/Users/[^/]+'), '~'),
+                            mutedColor,
+                            mono: true,
+                          ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
