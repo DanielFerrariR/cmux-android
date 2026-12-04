@@ -219,6 +219,17 @@ class BridgeClient {
     'focus': false,
   });
 
+  /// Opens [url] in a new browser tab; returns its surface id.
+  Future<String?> newBrowser(String workspaceId, String url) async {
+    final r = await rpc('surface.create', {
+      'workspace_id': workspaceId,
+      'type': 'browser',
+      'url': url,
+      'focus': false,
+    });
+    return r is Map ? r['surface_id'] as String? : null;
+  }
+
   /// The phone asks for confirmation first, so this also closes tabs with a
   /// running program (cmux otherwise refuses with confirmation_required).
   Future<dynamic> closeSurface(String surfaceId) =>

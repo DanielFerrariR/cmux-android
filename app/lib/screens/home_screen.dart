@@ -436,6 +436,12 @@ Future<void> showTabActions(
             title: const Text('Close tab'),
             onTap: () => Navigator.pop(c, 'close'),
           ),
+          const Divider(height: 8),
+          ListTile(
+            leading: const Icon(Icons.public),
+            title: const Text('New browser tab'),
+            onTap: () => Navigator.pop(c, 'browser'),
+          ),
         ],
       ),
     ),
@@ -447,6 +453,29 @@ Future<void> showTabActions(
       if (name != null && name.isNotEmpty) {
         await app.client.renameSurface(s.id, name);
       }
+    } else if (action == 'browser') {
+      final v = await promptText(
+        context,
+        'New browser tab',
+        hint: 'URL, e.g. localhost:3000',
+      );
+      if (v == null || v.isEmpty) return;
+      final url = v.contains('://')
+          ? v
+          : RegExp(r'^(localhost|127\.0\.0\.1)(:|/|$)').hasMatch(v)
+          ? 'http://$v'
+          : 'https://$v';
+      final id = await app.client.newBrowser(ws.id, url);
+      // Show it once the next state has it.
+      for (var i = 0; i < 10 && id != null; i++) {
+        await app.refresh(force: true);
+        if (app.selectedWorkspace?.surfaces.any((x) => x.id == id) ?? false) {
+          app.selectSurface(id);
+          break;
+        }
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      return;
     } else if (action == 'close') {
       final ok = await confirm(
         context,
