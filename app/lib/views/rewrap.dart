@@ -31,7 +31,7 @@ List<List<TerminalRun>> rewrapRows(
   }
   final out = <List<TerminalRun>>[];
   for (final l in lines) {
-    out.addAll(l.wrap(cols));
+    out.addAll(l.wrap(cols, sourceCols));
   }
   return out;
 }
@@ -144,12 +144,42 @@ class _Line {
     toks.addAll(next.toks.skip(next.indent));
   }
 
-  List<List<TerminalRun>> wrap(int cols) {
+  /// The tokens after the first [n] cells (the indent is all blanks).
+  List<_Tok> _afterCells(int n) {
+    var used = 0;
+    final out = <_Tok>[];
+    for (final t in toks) {
+      if (used >= n) {
+        out.add(t);
+      } else if (used + t.cells > n) {
+        final keep = used + t.cells - n;
+        out.add(_Tok(' ' * keep, keep, t.style));
+      }
+      used += t.cells;
+    }
+    return out;
+  }
+
+  List<List<TerminalRun>> wrap(int cols, [int? sourceCols]) {
     final w = width;
+    final ind = indent;
+    // Centered text (e.g. Claude Code's "Jump to bottom"): center it again.
+    // Checked before the fits-as-is case, which would leave it off-center.
+    if (sourceCols != null &&
+        ind > 0 &&
+        w - ind < cols &&
+        (ind - (sourceCols - w)).abs() <= 2) {
+      final pad = (cols - (w - ind)) ~/ 2;
+      return [
+        _runs([
+          for (var i = 0; i < pad; i++) _Tok(' ', 1, const TextStyle()),
+          ..._afterCells(ind),
+        ], 0, pad + w - ind),
+      ];
+    }
     if (w <= cols) return [_runs(toks, 0, w)];
     if (isRule) return [_runs(toks, 0, cols)];
     // Right-aligned text (e.g. "5% until auto-compact"): keep it right-aligned.
-    final ind = indent;
     if (ind > 0 && w - ind <= cols && ind >= cols ~/ 2) {
       final shift = ind - (cols - (w - ind));
       return [_runs(toks.sublist(shift), 0, cols)];
@@ -293,6 +323,12 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
       continue;
     }
     final t = text[i].trimLeft();
+    // "Jump to bottom" is about the Mac's scroll position; the phone
+    // scrolls on its own, so it isn't part of the live block.
+    if (t.startsWith('Jump to bottom')) {
+      i--;
+      continue;
+    }
     final rightAligned = lines[i].indent > 20;
     final isSpinner = t.isNotEmpty && spinner.contains(t.characters.first);
     // "⎿ Tip: …" under the spinner.
@@ -307,6 +343,7 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
   var blank = false;
   for (var k = start; k <= end; k++) {
     if (k >= boxTop && k <= boxBottom) continue;
+    if (text[k].trimLeft().startsWith('Jump to bottom')) continue;
     if (lines[k].isBlank) {
       if (blank) continue; // collapse runs of blank rows
       blank = true;

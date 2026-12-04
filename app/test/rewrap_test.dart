@@ -68,6 +68,12 @@ void main() {
     expect(out, ['${' ' * 13}5% left']);
   });
 
+  test('re-centers centered text', () {
+    // "Jump to bottom" centered on a 40-column row.
+    final out = _wrap(['${' ' * 13}Jump to bottom${' ' * 13}']);
+    expect(out, ['   Jump to bottom']);
+  });
+
   test('finds the live block of a Claude Code screen', () {
     List<String> block(List<String> rows) =>
         claudeLiveBlock([for (final r in rows) _row(r)]).map(_plain).toList();
@@ -77,6 +83,7 @@ void main() {
         '⏺ Earlier answer text',
         '',
         '· Finagling… (23s)',
+        '${' ' * 13}Jump to bottom',
         '${' ' * 25}5% left',
         '$rule name ─',
         '❯ my draft',
