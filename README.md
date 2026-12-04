@@ -9,9 +9,11 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 
 - **Sidebar like cmux's.** Workspace cards show the title, color, agent status ("Claude · Running", "Needs input"), git branch with a dirty marker, PR, ports and the latest message. They also show unread badges, the attention highlight, and which workspace is active on the Mac.
 - **Tabs, one at a time.** Every tab of a workspace sits in one horizontally scrollable strip, whatever the split layout on the Mac. The selected tab is shown full screen, and you swipe between tabs.
-- **Terminals that look like the Mac.** The app renders cmux's own render grid: exact colors, bold/italic/underline, cursor, scrollback.
+- **Laid out for the phone, without touching the Mac.** Your Mac terminals keep their size and formatting:
+  - **Claude Code tabs** show the conversation as a native chat built from the session transcript. Markdown is laid out for the phone's width, tables are stacked like Claude does on a narrow terminal, and tool calls are compact one-liners. When Claude asks something (a permission or a menu), the live prompt appears above the keyboard with quick-reply chips.
+  - **Other terminals** show cmux's own render grid (exact colors, bold/italic/underline, cursor, scrollback) re-wrapped to the phone: paragraphs are re-joined and wrapped at word boundaries, and rule lines are cut to fit. Pinch to change the font size.
+  - **For vim, htop or menus**, turn on "Resize Mac terminal to phone" in the tab menu (long-press the tab). cmux then reflows that terminal to the phone while you view it, and gives the Mac its size back when you leave.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
-- **Always fits the phone.** While a terminal tab is open on the phone, cmux reflows that terminal to the phone's width, using the same multi-viewer sizing as cmux's own mobile app. Pinch to change the font size, and the column count follows. Leave the tab or close the app and the Mac gets its full size back.
 - **Typing on a phone keyboard.**
   - A compose box sends a message plus Enter. Multi-line text is pasted.
   - An extra-keys bar has `Esc`, `Tab`, `⇧Tab`, sticky `Ctrl`/`Alt`, arrows, `^C`, `^D`, `^Z`, `^L`, `^R`, `Home`/`End`, `PgUp`/`PgDn`, `⌫` and `Del`.
@@ -33,7 +35,8 @@ Android app ──HTTP + SSE, bearer token──▶ cmux-bridge (Node, on the Ma
 `bridge/cmux-bridge.mjs` is a small Node server with no dependencies. It exposes an **allowlisted** subset of the cmux socket API:
 - tree and state, terminal replay/input, workspaces and tabs, notifications;
 - browser screenshots plus a few input helpers;
-- markdown files that are already open in a tab.
+- markdown files that are already open in a tab;
+- the transcript of the Claude Code session cmux reports in a terminal (only files under `~/.claude/projects`).
 
 Arbitrary socket methods, arbitrary file reads and arbitrary browser JavaScript are never exposed.
 

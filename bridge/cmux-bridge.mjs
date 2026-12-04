@@ -464,6 +464,138 @@ async function handleEvent(frame) {
 // Helpers for markdown & browser tabs
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Agent transcripts: lets the phone render a Claude Code conversation natively,
+// laid out for its own width, without resizing the Mac terminal.
+
+const CLAUDE_SESSIONS_FILE = path.join(HOME, '.cmuxterm', 'claude-hook-sessions.json');
+const CLAUDE_PROJECTS_DIR = path.join(HOME, '.claude', 'projects');
+const TRANSCRIPT_TAIL_BYTES = 8 * 1024 * 1024;
+const TRANSCRIPT_MAX_MESSAGES = 400;
+
+/** The transcript file of the Claude session cmux says is active in a terminal. */
+function transcriptPathFor(surfaceUuid) {
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(CLAUDE_SESSIONS_FILE, 'utf8'));
+  } catch {
+    return null;
+  }
+  const want = String(surfaceUuid).toUpperCase();
+  const active = Object.entries(data.activeSessionsBySurface || {}).find(([k]) => k.toUpperCase() === want)?.[1];
+  const sessionId = typeof active === 'string' ? active : active?.sessionId;
+  const rec = sessionId ? data.sessions?.[sessionId] : null;
+  const file = rec?.transcriptPath;
+  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return null;
+  // Only ever read Claude's own transcript directory.
+  let real;
+  try {
+    real = fs.realpathSync(file);
+  } catch {
+    return null;
+  }
+  const root = fs.realpathSync(CLAUDE_PROJECTS_DIR);
+  if (!real.startsWith(root + path.sep)) return null;
+  return { file: real, sessionId };
+}
+
+function textOf(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((b) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
+function cleanUserText(t) {
+  const bash = /<bash-input>([\s\S]*?)<\/bash-input>/.exec(t);
+  if (bash) return '! ' + bash[1].trim();
+  if (/^\s*<(bash-stdout|bash-stderr|local-command-stdout|local-command-caveat|system-reminder|task-notification)/.test(t)) {
+    return null;
+  }
+  const cmd = /<command-name>([\s\S]*?)<\/command-name>/.exec(t);
+  if (cmd) {
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1]?.trim();
+    return cmd[1].trim() + (args ? ' ' + args : '');
+  }
+  return t.trim() || null;
+}
+
+/** One short line describing a tool call, like Claude Code's "⏺ Bash(…)". */
+function toolSummary(name, input = {}) {
+  const pick =
+    input.description || input.command || input.file_path || input.path || input.pattern ||
+    input.url || input.query || input.prompt || input.skill || input.subject || '';
+  const short = String(pick).replace(/\s+/g, ' ').trim();
+  return { name: String(name || 'tool'), summary: short.length > 300 ? short.slice(0, 300) + '…' : short };
+}
+
+function parseTranscript(text) {
+  const out = [];
+  const tools = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (e.isSidechain) continue;
+    const m = e.message || {};
+    const at = e.timestamp || null;
+    if (e.type === 'user') {
+      if (Array.isArray(m.content) && m.content.some((b) => b?.type === 'tool_result')) {
+        for (const b of m.content) {
+          const t = b?.type === 'tool_result' ? tools.get(b.tool_use_id) : null;
+          if (t && b.is_error) t.error = true;
+        }
+        continue;
+      }
+      if (e.isCompactSummary) {
+        out.push({ role: 'event', text: 'Conversation compacted', at });
+        continue;
+      }
+      if (e.isMeta) continue;
+      const t = cleanUserText(textOf(m.content));
+      if (t) out.push({ role: 'user', text: t, at });
+    } else if (e.type === 'assistant' && Array.isArray(m.content)) {
+      for (const b of m.content) {
+        if (b?.type === 'text' && b.text?.trim()) {
+          out.push({ role: 'assistant', text: b.text, at });
+        } else if (b?.type === 'tool_use') {
+          const t = { role: 'tool', ...toolSummary(b.name, b.input), at };
+          tools.set(b.id, t);
+          out.push(t);
+        }
+      }
+    }
+  }
+  return out.slice(-TRANSCRIPT_MAX_MESSAGES);
+}
+
+async function readTranscript(surfaceId, since) {
+  const found = await findSurface(surfaceId);
+  if (!found || found.surface.kind !== 'terminal') throw httpError(404, 'terminal not found');
+  const t = transcriptPathFor(found.surface.surface_id || surfaceId);
+  if (!t) return { available: false };
+  const st = fs.statSync(t.file);
+  const version = `${t.sessionId}:${st.size}:${Math.floor(st.mtimeMs)}`;
+  if (since && since === version) return { available: true, unchanged: true, version };
+  const start = Math.max(0, st.size - TRANSCRIPT_TAIL_BYTES);
+  const fd = fs.openSync(t.file, 'r');
+  try {
+    const buf = Buffer.alloc(st.size - start);
+    fs.readSync(fd, buf, 0, buf.length, start);
+    let text = buf.toString('utf8');
+    if (start > 0) text = text.slice(text.indexOf('\n') + 1); // drop the partial first line
+    return { available: true, version, session_id: t.sessionId, truncated: start > 0, messages: parseTranscript(text) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 async function findSurface(surfaceId) {
   const list = await cmux('mobile.workspace.list', {});
   for (const ws of list.workspaces || []) {
@@ -664,6 +796,12 @@ async function route(req, res) {
     const sid = url.searchParams.get('surface_id');
     if (!sid) throw httpError(400, 'surface_id required');
     return sendJson(res, 200, { ok: true, result: await readMarkdown(sid) });
+  }
+
+  if (p === '/transcript' && req.method === 'GET') {
+    const sid = url.searchParams.get('surface_id');
+    if (!sid) throw httpError(400, 'surface_id required');
+    return sendJson(res, 200, { ok: true, result: await readTranscript(sid, url.searchParams.get('since')) });
   }
 
   if (p.startsWith('/browser/') && req.method === 'POST') {

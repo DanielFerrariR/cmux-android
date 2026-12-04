@@ -500,3 +500,32 @@ class RenderGrid {
     return b.toString();
   }
 }
+
+/// One entry of an agent conversation, from the bridge's /transcript.
+class TranscriptMessage {
+  TranscriptMessage({
+    required this.role,
+    this.text = '',
+    this.name = '',
+    this.summary = '',
+    this.error = false,
+  });
+
+  /// user, assistant, tool or event.
+  final String role;
+  final String text;
+
+  /// Tool name and one-line summary (role == tool).
+  final String name;
+  final String summary;
+  final bool error;
+
+  factory TranscriptMessage.fromJson(Map<String, dynamic> j) =>
+      TranscriptMessage(
+        role: j['role'] as String? ?? 'event',
+        text: j['text'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        summary: j['summary'] as String? ?? '',
+        error: j['error'] == true,
+      );
+}

@@ -31,6 +31,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? selectedWorkspaceId;
   String? selectedSurfaceId;
 
+  /// Tabs where the user chose the raw terminal over the chat view.
+  final Set<String> _terminalMode = {};
+  bool terminalMode(String surfaceId) => _terminalMode.contains(surfaceId);
+  void setTerminalMode(String surfaceId, bool v) {
+    v ? _terminalMode.add(surfaceId) : _terminalMode.remove(surfaceId);
+    notifyListeners();
+  }
+
+  /// Tabs the user asked to resize on the Mac to the phone's size (for vim,
+  /// htop, menus). Off by default: the phone adapts on its own.
+  final Set<String> _resizeToPhone = {};
+  bool resizeToPhone(String surfaceId) => _resizeToPhone.contains(surfaceId);
+  void setResizeToPhone(String surfaceId, bool v) {
+    v ? _resizeToPhone.add(surfaceId) : _resizeToPhone.remove(surfaceId);
+    notifyListeners();
+  }
+
   /// Stable device id prefix for terminal viewport client ids.
   final String deviceTag = List.generate(
     8,

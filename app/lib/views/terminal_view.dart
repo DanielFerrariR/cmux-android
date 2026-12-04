@@ -9,10 +9,14 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
 import '../widgets/input_bar.dart';
+import 'chat_view.dart';
+import 'rewrap.dart';
 
-/// One terminal tab: a live, colored mirror of the cmux render grid plus the
-/// input bar. Only the active tab polls and holds a phone-sized viewport on the
-/// Mac terminal, so the terminal always fits the phone while you view it.
+/// One terminal tab, laid out for the phone without resizing the Mac terminal:
+/// a native chat view when a Claude Code session runs in it (from its
+/// transcript), otherwise the live terminal re-wrapped to the phone's width.
+/// Only when the user turns on "Resize to phone" does the tab hold a
+/// phone-sized viewport on the Mac terminal (for vim, htop, menus).
 class TerminalTab extends StatefulWidget {
   const TerminalTab({
     super.key,
@@ -42,6 +46,9 @@ class _TerminalTabState extends State<TerminalTab> {
   int _transitionErrors = 0;
   Map<String, dynamic>? _inputState;
   int _inputStateTick = 0;
+  List<TranscriptMessage>? _messages;
+  String? _transcriptVersion;
+  bool _hasTranscript = false;
 
   late AppState _app;
 
@@ -104,7 +111,9 @@ class _TerminalTabState extends State<TerminalTab> {
     _inflight = true;
     try {
       Map<String, dynamic> result;
-      final vp = _phoneViewport();
+      final vp = _app.resizeToPhone(widget.surface.id)
+          ? _phoneViewport()
+          : null;
       if (vp != null) {
         _clientId ??=
             'android-${_app.deviceTag}-${Random().nextInt(1 << 32).toRadixString(16)}';
@@ -137,8 +146,11 @@ class _TerminalTabState extends State<TerminalTab> {
           });
         }
       }
-      // Agent prompt state drives the quick-reply chips; it changes slower.
-      if (++_inputStateTick % 3 == 0) _refreshInputState();
+      // Agent prompt state and the transcript change slower.
+      if (++_inputStateTick % 3 == 0) {
+        _refreshInputState();
+        _refreshTranscript();
+      }
     } on BridgeException catch (e) {
       if (e.code == 'detached') {
         // Our viewport was dropped (e.g. the Mac took the size back): rejoin
@@ -159,6 +171,37 @@ class _TerminalTabState extends State<TerminalTab> {
     } finally {
       _inflight = false;
     }
+  }
+
+  Future<void> _refreshTranscript() async {
+    try {
+      final r = await _app.client.transcript(
+        widget.surface.id,
+        since: _transcriptVersion,
+      );
+      if (!mounted) return;
+      if (r['available'] != true) {
+        if (_hasTranscript) setState(() => _hasTranscript = false);
+        return;
+      }
+      if (r['unchanged'] == true && _messages != null) return;
+      final list = (r['messages'] as List? ?? const [])
+          .map((m) => TranscriptMessage.fromJson((m as Map).cast()))
+          .toList();
+      setState(() {
+        _hasTranscript = true;
+        _messages = list;
+        _transcriptVersion = r['version'] as String?;
+      });
+    } catch (_) {
+      // Keep the last conversation; the terminal view still works.
+    }
+  }
+
+  bool get _awaitingHuman {
+    final s = _inputState;
+    if (s == null) return false;
+    return s['state'] == 'dialog' || s['waiting_on_human'] == true;
   }
 
   Future<void> _refreshInputState() async {
@@ -186,6 +229,10 @@ class _TerminalTabState extends State<TerminalTab> {
     final app = AppStateScope.of(context);
     final agent = app.selectedWorkspace?.agentFor(widget.surface.id);
     final bg = _grid?.background ?? theme.bg;
+    final showChat =
+        _hasTranscript &&
+        _messages != null &&
+        !app.terminalMode(widget.surface.id);
 
     return Column(
       children: [
@@ -201,9 +248,10 @@ class _TerminalTabState extends State<TerminalTab> {
                 if (_viewSize != size) {
                   _viewSize = size;
                 }
+                if (showChat) return _buildChat(theme, size);
                 return GestureDetector(
-                  // Pinch to change the font size; the terminal is resized
-                  // to the new column count on the next tick.
+                  // Pinch to change the font size; rows re-wrap to the new
+                  // column count (or the terminal is resized, if asked).
                   onScaleStart: (_) => _baseFontSize = _fontSize,
                   onScaleUpdate: (d) {
                     final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
@@ -239,6 +287,69 @@ class _TerminalTabState extends State<TerminalTab> {
     );
   }
 
+  /// Columns that fit the phone at the current font size.
+  int _phoneCols(Size size) =>
+      max(20, (size.width / measureCell(_fontSize).width).floor());
+
+  Widget _buildChat(ThemeController theme, Size size) {
+    final grid = _grid;
+    return Column(
+      children: [
+        Expanded(child: ChatView(messages: _messages!)),
+        if (_awaitingHuman && grid != null) _livePrompt(theme, grid, size),
+      ],
+    );
+  }
+
+  /// What the agent is asking (permission prompt, menu), straight from the
+  /// live terminal: the bottom of the screen, re-wrapped for the phone.
+  Widget _livePrompt(ThemeController theme, RenderGrid grid, Size size) {
+    final screenOnly = RenderGrid(
+      columns: grid.columns,
+      rows: grid.rows,
+      spans: grid.spans,
+      styles: grid.styles,
+      cursor: grid.cursor,
+      theme: grid.theme,
+      foreground: grid.foreground,
+      background: grid.background,
+      scrollbackSpans: const [],
+      scrollbackRows: 0,
+      renderRevision: grid.renderRevision,
+      activeScreen: grid.activeScreen,
+    );
+    var rows = rewrapRows(
+      gridRunRows(screenOnly, theme.terminal, _fontSize),
+      sourceCols: grid.columns,
+      cols: _phoneCols(size),
+    );
+    // The prompt sits at the bottom of the screen.
+    while (rows.isNotEmpty && rows.last.every((r) => r.text.trim().isEmpty)) {
+      rows.removeLast();
+    }
+    if (rows.length > 18) rows = rows.sublist(rows.length - 18);
+    final cell = measureCell(_fontSize);
+    return Container(
+      constraints: BoxConstraints(maxHeight: size.height * 0.5),
+      decoration: BoxDecoration(
+        color: grid.background ?? theme.bg,
+        border: Border(top: BorderSide(color: theme.accent, width: 1.5)),
+      ),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      child: ListView(
+        reverse: true,
+        shrinkWrap: true,
+        children: [
+          for (final r in rows.reversed)
+            SizedBox(
+              height: cell.height,
+              child: TerminalRow(runs: r, cell: cell),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGrid(ThemeController theme, Size size) {
     final grid = _grid;
     if (grid == null) {
@@ -255,8 +366,25 @@ class _TerminalTabState extends State<TerminalTab> {
             : Icon(Icons.cloud_off, color: theme.muted),
       );
     }
-    // A frame can still be Mac-wide while cmux resizes (or if another viewer
-    // is narrower): shrink it to the width instead of cutting it off.
+    if (!_app.resizeToPhone(widget.surface.id)) {
+      // Default: keep the Mac terminal as it is and re-wrap for the phone.
+      final cell = measureCell(_fontSize);
+      final rows = rewrapRows(
+        gridRunRows(grid, theme.terminal, _fontSize),
+        sourceCols: grid.columns,
+        cols: _phoneCols(size),
+      );
+      return ListView.builder(
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+        itemCount: rows.length,
+        itemExtent: cell.height,
+        itemBuilder: (context, i) =>
+            TerminalRow(runs: rows[rows.length - 1 - i], cell: cell),
+      );
+    }
+    // Resized to the phone. A frame can still be Mac-wide while cmux resizes:
+    // shrink it to the width instead of cutting it off.
     final fontSize = min(_fontSize, _fontForWidth(size.width, grid.columns));
     final cell = measureCell(fontSize);
     final rows = _buildRows(grid, theme, fontSize);
@@ -386,9 +514,22 @@ List<Widget> buildTerminalRows(
   TerminalTheme theme,
   double fontSize,
 ) {
+  final cell = measureCell(fontSize);
+  return [
+    for (final runs in gridRunRows(grid, theme, fontSize))
+      TerminalRow(runs: runs, cell: cell),
+  ];
+}
+
+/// The runs of every row of [grid] (scrollback first), styled, with the cursor
+/// as its own run, and blank rows below the cursor trimmed.
+List<List<TerminalRun>> gridRunRows(
+  RenderGrid grid,
+  TerminalTheme theme,
+  double fontSize,
+) {
   final defaultFg = grid.foreground ?? theme.foreground;
   final defaultBg = grid.background ?? theme.background;
-  final cell = measureCell(fontSize);
   final base = TextStyle(
     fontFamily: kMonoFont,
     fontSize: fontSize,
@@ -396,7 +537,7 @@ List<Widget> buildTerminalRows(
     color: defaultFg,
   );
 
-  final out = <Widget>[];
+  final out = <List<TerminalRun>>[];
   void addRows(List<GridSpan> spans, int count, {bool withCursor = false}) {
     final byRow = <int, List<GridSpan>>{};
     for (final s in spans) {
@@ -454,7 +595,7 @@ List<Widget> buildTerminalRows(
         runs.add(TerminalRun(cursor, 1, ' ', _cursorStyle(base, grid, theme)));
         runs.sort((a, b) => a.column.compareTo(b.column));
       }
-      out.add(TerminalRow(runs: runs, cell: cell));
+      out.add(runs);
     }
   }
 

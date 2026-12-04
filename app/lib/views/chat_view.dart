@@ -1,0 +1,244 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../models/models.dart';
+import '../theme.dart';
+
+/// A Claude Code conversation rendered natively for the phone's width, from
+/// the session transcript, so the Mac terminal keeps its own size.
+class ChatView extends StatelessWidget {
+  const ChatView({super.key, required this.messages, this.fontSize = 13});
+
+  final List<TranscriptMessage> messages;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = CmuxTheme.of(context);
+    final sheet = chatMarkdownSheet(context, t, fontSize);
+    return ListView.builder(
+      reverse: true, // newest at the bottom, like the terminal
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      itemCount: messages.length,
+      itemBuilder: (context, i) {
+        final m = messages[messages.length - 1 - i];
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: _message(context, t, sheet, m),
+        );
+      },
+    );
+  }
+
+  Widget _message(
+    BuildContext context,
+    ThemeController t,
+    MarkdownStyleSheet sheet,
+    TranscriptMessage m,
+  ) {
+    final mono = TextStyle(
+      fontFamily: kMonoFont,
+      fontSize: fontSize,
+      height: 1.4,
+    );
+    switch (m.role) {
+      case 'user':
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: t.surfaceHigh,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: SelectableText.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '❯ ',
+                  style: mono.copyWith(color: t.muted),
+                ),
+                TextSpan(
+                  text: m.text,
+                  style: mono.copyWith(color: t.fg),
+                ),
+              ],
+            ),
+          ),
+        );
+      case 'assistant':
+        return MarkdownBody(
+          data: stackTables(m.text),
+          selectable: true,
+          styleSheet: sheet,
+          onTapLink: (text, href, title) {
+            if (href != null &&
+                (href.startsWith('http://') || href.startsWith('https://'))) {
+              launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+            }
+          },
+        );
+      case 'tool':
+        return _ToolLine(message: m, style: mono, theme: t);
+      default:
+        return Row(
+          children: [
+            Expanded(child: Divider(color: t.divider)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                m.text,
+                style: mono.copyWith(color: t.muted, fontSize: fontSize - 2),
+              ),
+            ),
+            Expanded(child: Divider(color: t.divider)),
+          ],
+        );
+    }
+  }
+}
+
+/// "● Bash  npm test": one line, tap to see the whole summary.
+class _ToolLine extends StatefulWidget {
+  const _ToolLine({
+    required this.message,
+    required this.style,
+    required this.theme,
+  });
+
+  final TranscriptMessage message;
+  final TextStyle style;
+  final ThemeController theme;
+
+  @override
+  State<_ToolLine> createState() => _ToolLineState();
+}
+
+class _ToolLineState extends State<_ToolLine> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.theme;
+    final m = widget.message;
+    final small = widget.style.copyWith(
+      fontSize: (widget.style.fontSize ?? 13) - 1,
+    );
+    return InkWell(
+      onTap: () => setState(() => _open = !_open),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '● ',
+              style: small.copyWith(color: m.error ? t.red : t.green),
+            ),
+            TextSpan(
+              text: m.name,
+              style: small.copyWith(color: t.fg, fontWeight: FontWeight.bold),
+            ),
+            if (m.summary.isNotEmpty)
+              TextSpan(
+                text: '  ${m.summary}',
+                style: small.copyWith(color: t.muted),
+              ),
+          ],
+        ),
+        maxLines: _open ? null : 1,
+        overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+MarkdownStyleSheet chatMarkdownSheet(
+  BuildContext context,
+  ThemeController t,
+  double fontSize,
+) {
+  final body = TextStyle(
+    fontFamily: kMonoFont,
+    fontSize: fontSize,
+    height: 1.4,
+    color: t.fg,
+  );
+  final bold = body.copyWith(fontWeight: FontWeight.bold);
+  return MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+    p: body,
+    listBullet: body.copyWith(color: t.muted),
+    strong: const TextStyle(fontWeight: FontWeight.bold),
+    em: const TextStyle(fontStyle: FontStyle.italic),
+    h1: bold.copyWith(fontSize: fontSize + 3),
+    h2: bold.copyWith(fontSize: fontSize + 2),
+    h3: bold.copyWith(fontSize: fontSize + 1),
+    h4: bold,
+    h5: bold,
+    h6: bold,
+    a: body.copyWith(color: t.accent, decoration: TextDecoration.underline),
+    code: body.copyWith(color: t.blue, backgroundColor: Colors.transparent),
+    codeblockPadding: const EdgeInsets.all(8),
+    codeblockDecoration: BoxDecoration(
+      color: t.surface,
+      borderRadius: BorderRadius.circular(4),
+      border: Border.all(color: t.divider),
+    ),
+    blockquote: body.copyWith(color: t.muted),
+    blockquoteDecoration: BoxDecoration(
+      border: Border(left: BorderSide(color: t.divider, width: 3)),
+    ),
+    blockquotePadding: const EdgeInsets.only(left: 10),
+    tableBody: body,
+    tableHead: bold,
+    tableBorder: TableBorder.all(color: t.divider),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(color: t.accent.withValues(alpha: 0.6))),
+    ),
+    pPadding: EdgeInsets.zero,
+    blockSpacing: fontSize * 0.8,
+  );
+}
+
+/// Rewrites markdown tables as stacked "**Header:** value" blocks separated by
+/// rules, which is how Claude Code lays tables out on a narrow terminal.
+String stackTables(String md) {
+  final lines = md.split('\n');
+  final out = <String>[];
+  var inFence = false;
+  bool isRow(String l) => l.trimLeft().startsWith('|');
+  bool isSep(String l) =>
+      RegExp(r'^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$').hasMatch(l);
+  List<String> cells(String l) {
+    var s = l.trim();
+    if (s.startsWith('|')) s = s.substring(1);
+    if (s.endsWith('|')) s = s.substring(0, s.length - 1);
+    return s.split('|').map((c) => c.trim()).toList();
+  }
+
+  for (var i = 0; i < lines.length; i++) {
+    final l = lines[i];
+    if (l.trimLeft().startsWith('```')) inFence = !inFence;
+    if (!inFence && isRow(l) && i + 1 < lines.length && isSep(lines[i + 1])) {
+      final head = cells(l);
+      i += 2;
+      final rows = <List<String>>[];
+      while (i < lines.length && isRow(lines[i])) {
+        rows.add(cells(lines[i]));
+        i++;
+      }
+      i--;
+      for (var r = 0; r < rows.length; r++) {
+        if (r > 0) out.add('\n---\n');
+        for (var c = 0; c < head.length; c++) {
+          final v = c < rows[r].length ? rows[r][c] : '';
+          final h = head[c].isEmpty ? '' : '**${head[c]}:** ';
+          out.add('$h$v  ');
+        }
+      }
+      out.add('');
+      continue;
+    }
+    out.add(l);
+  }
+  return out.join('\n');
+}
