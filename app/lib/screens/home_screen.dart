@@ -835,8 +835,7 @@ class _WorkspaceCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
-        // Like cmux, only the selected workspace is filled; the one open on
-        // the Mac just carries the small monitor icon.
+        // Like cmux, only the selected workspace is filled.
         color: selected ? t.highlight : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
@@ -890,15 +889,6 @@ class _WorkspaceCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (ws.isSelectedOnMac)
-                              Tooltip(
-                                message: 'Active on the Mac',
-                                child: Icon(
-                                  Icons.desktop_mac_outlined,
-                                  size: 13,
-                                  color: mutedColor,
-                                ),
-                              ),
                             if (unread > 0) ...[
                               const SizedBox(width: 6),
                               Container(
