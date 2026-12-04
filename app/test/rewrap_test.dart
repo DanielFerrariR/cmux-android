@@ -74,6 +74,16 @@ void main() {
     expect(out, ['   Jump to bottom']);
   });
 
+  test('centers the Jump to bottom hint even over text', () {
+    // Drawn over a conversation row, off-center, with a message count.
+    final out = _wrap(
+      ['some text  Jump to bottom · 1 new message (click) ↓'],
+      source: 60,
+      cols: 50,
+    );
+    expect(out, ['some text', '     Jump to bottom · 1 new message (click) ↓']);
+  });
+
   test('finds the live block of a Claude Code screen', () {
     List<String> block(List<String> rows) =>
         claudeLiveBlock([for (final r in rows) _row(r)]).map(_plain).toList();
@@ -98,7 +108,7 @@ void main() {
     final scrolled = claudeLiveParts([
       for (final r in [
         '⏺ An old answer',
-        '${' ' * 13}Jump to bottom',
+        '${' ' * 13}Jump to bottom (click) ↓',
         '$rule name ─',
         '❯ ',
         rule,
@@ -107,6 +117,18 @@ void main() {
         _row(r),
     ]);
     expect(scrolled.macScrolled, isTrue);
+    // The variant with a count of new messages, under the spinner line.
+    expect(
+      block([
+        '✻ Cooked for 1m 8s',
+        '1 new message (click) ↓',
+        '$rule name ─',
+        '❯ ',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ]),
+      ['  ⏵⏵ auto mode on'],
+    );
     expect(scrolled.notes, isEmpty);
     expect(scrolled.status.map(_plain), ['  ⏵⏵ auto mode on']);
     expect(

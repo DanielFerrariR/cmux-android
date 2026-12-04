@@ -22,7 +22,21 @@ List<List<TerminalRun>> rewrapRows(
   final lines = <_Line>[];
   for (final r in rows) {
     final line = _Line.fromRuns(r);
+    // Claude Code draws "Jump to bottom" over whatever conversation row is
+    // there; put it on a row of its own, centered at the phone width.
+    final hint = line.splitHint();
+    if (hint != null) {
+      for (final part in [hint.before, hint.after]) {
+        if (!part.isBlank) lines.add(part);
+      }
+      lines.add(hint.hint..centered = true);
+      continue;
+    }
     final prev = lines.isEmpty ? null : lines.last;
+    if (prev != null && prev.centered) {
+      lines.add(line);
+      continue;
+    }
     if (prev != null && prev.continuesInto(line, sourceCols)) {
       prev.append(line);
     } else {
@@ -44,6 +58,12 @@ class _Tok {
   bool get isSpace => text.trim().isEmpty;
 }
 
+/// Claude Code's scroll hint: "Jump to bottom (click) ↓", or
+/// "1 new message (click) ↓" once more has arrived below.
+final jumpHint = RegExp(
+  r'(?:Jump to bottom|\d+ new messages?)[^\n↓]*?\(click\)\s*↓?',
+);
+
 const _ruleChars = '─━═-_▔▁┄┈╌';
 final _bullet = RegExp(r'^(\s*)([-*•⏺⎿✻●○◦▸▶►]\s+|\d{1,3}[.)]\s+|> )');
 
@@ -51,6 +71,38 @@ class _Line {
   _Line(this.toks);
 
   final List<_Tok> toks;
+
+  /// Shown centered on its own row (the Mac's "Jump to bottom" hint).
+  bool centered = false;
+
+  /// Splits Claude Code's scroll hint out of this row, if it has one.
+  ({_Line before, _Line hint, _Line after})? splitHint() {
+    final m = jumpHint.firstMatch(text);
+    if (m == null) return null;
+    // Map character offsets to tokens (wide glyphs are one token).
+    final starts = <int>[];
+    var pos = 0;
+    for (final t in toks) {
+      starts.add(pos);
+      pos += t.text.length;
+    }
+    int tokAt(int offset) {
+      for (var i = 0; i < starts.length; i++) {
+        if (starts[i] >= offset) return i;
+      }
+      return toks.length;
+    }
+
+    final a = tokAt(m.start), b = tokAt(m.end);
+    return (
+      before: _Line(toks.sublist(0, a)),
+      hint: _Line(toks.sublist(a, b)),
+      after: _Line([
+        for (var i = 0; i < a; i++) _Tok(' ', 1, const TextStyle()),
+        ...toks.sublist(b),
+      ]),
+    );
+  }
 
   factory _Line.fromRuns(List<TerminalRun> runs) {
     final toks = <_Tok>[];
@@ -163,6 +215,22 @@ class _Line {
   List<List<TerminalRun>> wrap(int cols, [int? sourceCols]) {
     final w = width;
     final ind = indent;
+    if (centered) {
+      final body = _afterCells(ind);
+      final bw = w - ind;
+      if (bw >= cols) return [_runs(body, 0, cols)];
+      final pad = (cols - bw) ~/ 2;
+      return [
+        _runs(
+          [
+            for (var i = 0; i < pad; i++) _Tok(' ', 1, const TextStyle()),
+            ...body,
+          ],
+          0,
+          pad + bw,
+        ),
+      ];
+    }
     // Centered text (e.g. Claude Code's "Jump to bottom"): center it again.
     // Checked before the fits-as-is case, which would leave it off-center.
     if (sourceCols != null &&
@@ -318,10 +386,7 @@ claudeLiveParts(List<List<TerminalRun>> screenRows) {
     }
   }
   if (prompt < 0) return none;
-  // Claude Code's own hint, centered on the row; conversation text that
-  // merely starts with these words sits at the left edge.
-  bool isJumpHint(int k) =>
-      lines[k].indent >= 8 && text[k].trimLeft().startsWith('Jump to bottom');
+  bool isJumpHint(int k) => jumpHint.hasMatch(text[k]);
   var macScrolled = false;
   for (var k = 0; k < text.length; k++) {
     if (isJumpHint(k)) macScrolled = true;
@@ -356,7 +421,7 @@ claudeLiveParts(List<List<TerminalRun>> screenRows) {
     final t = text[i].trimLeft();
     // "Jump to bottom" is about the Mac's scroll position; the phone
     // scrolls on its own, so it isn't part of the live block.
-    if (lines[i].indent >= 8 && t.startsWith('Jump to bottom')) {
+    if (isJumpHint(i)) {
       i--;
       continue;
     }
