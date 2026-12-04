@@ -235,10 +235,16 @@ class BridgeClient {
     } catch (_) {}
   }
 
-  Future<void> markSurfaceRead(String workspaceId, String surfaceId) async {
+  /// Dismisses a tab's notifications, as clicking its pane does on the Mac.
+  /// Marking them read isn't enough: cmux keeps the pane's ring while a
+  /// notification exists, read or not.
+  Future<void> clearSurfaceNotifications(
+    String workspaceId,
+    String surfaceId,
+  ) async {
     try {
       // cmux takes the workspace as tab_id; surface_id narrows it to the tab.
-      await rpc('notification.mark_read', {
+      await rpc('notification.clear', {
         'tab_id': workspaceId,
         'surface_id': surfaceId,
       });

@@ -63,7 +63,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final ws = selectedWorkspaceId;
     if (ws == null || (state?.unreadForSurface(surfaceId) ?? 0) == 0) return;
     if (flash) this.flash(surfaceId);
-    client.markSurfaceRead(ws, surfaceId).then((_) => refresh());
+    client.clearSurfaceNotifications(ws, surfaceId).then((_) => refresh());
   }
 
   Timer? _poll;
@@ -213,7 +213,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _ensureSelection();
     notifyListeners();
     if (workspaceId != null && surfaceId != null) {
-      client.markSurfaceRead(workspaceId, surfaceId).then((_) => refresh());
+      client
+          .clearSurfaceNotifications(workspaceId, surfaceId)
+          .then((_) => refresh());
     }
   }
 
