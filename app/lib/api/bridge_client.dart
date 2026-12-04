@@ -157,14 +157,8 @@ class BridgeClient {
 
   // Structure ----------------------------------------------------------------
 
-  Future<dynamic> createWorkspace({
-    String? name,
-    String? cwd,
-    String? command,
-  }) => rpc('workspace.create', {
-    if (name != null && name.isNotEmpty) 'title': name,
+  Future<dynamic> createWorkspace({String? cwd}) => rpc('workspace.create', {
     if (cwd != null && cwd.isNotEmpty) 'cwd': cwd,
-    if (command != null && command.isNotEmpty) 'initial_input': '$command\r',
     'focus': false,
   });
 

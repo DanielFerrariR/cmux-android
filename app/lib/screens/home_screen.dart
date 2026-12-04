@@ -656,92 +656,24 @@ class _Sidebar extends StatelessWidget {
     return items;
   }
 
+  /// Like cmux's + button: no questions. The new workspace starts in the
+  /// folder of the one you're looking at (cmux's "inherit working
+  /// directory") and takes its name from the terminal.
   Future<void> _newWorkspace(BuildContext context) async {
     final app = AppStateScope.read(context);
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => const _NewWorkspaceDialog(),
-    );
-    if (result == null) return;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final r = await app.client.createWorkspace(
-        name: result['name'],
-        cwd: result['cwd'],
-        command: result['command'],
+        cwd: app.selectedWorkspace?.cwd,
       );
       await app.refresh();
       final id = (r is Map) ? (r['workspace_id'] ?? r['id']) as String? : null;
       if (id != null) app.selectWorkspace(id);
-      if (context.mounted) Navigator.pop(context);
+      if (nav.mounted) nav.pop();
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
     }
-  }
-}
-
-class _NewWorkspaceDialog extends StatefulWidget {
-  const _NewWorkspaceDialog();
-
-  @override
-  State<_NewWorkspaceDialog> createState() => _NewWorkspaceDialogState();
-}
-
-class _NewWorkspaceDialogState extends State<_NewWorkspaceDialog> {
-  final _name = TextEditingController();
-  final _cwd = TextEditingController();
-  final _cmd = TextEditingController();
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('New workspace'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _name,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _cwd,
-              decoration: const InputDecoration(
-                labelText: 'Directory (optional)',
-                hintText: '~/Projects/app',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _cmd,
-              style: const TextStyle(fontFamily: kMonoFont),
-              decoration: const InputDecoration(
-                labelText: 'Run command (optional)',
-                hintText: 'claude',
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, {
-            'name': _name.text.trim(),
-            'cwd': _cwd.text.trim(),
-            'command': _cmd.text.trim(),
-          }),
-          child: const Text('Create'),
-        ),
-      ],
-    );
   }
 }
 
