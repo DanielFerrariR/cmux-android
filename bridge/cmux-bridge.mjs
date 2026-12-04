@@ -596,6 +596,36 @@ async function readTranscript(surfaceId, since) {
   }
 }
 
+// cmux's own sidebar colors (Settings > Workspace Colors / Notifications), so
+// the phone highlights exactly like the Mac sidebar. Unset values mean "use
+// the accent color".
+const CMUX_DEFAULTS_DOMAIN = 'com.cmuxterm.app';
+const APPEARANCE_KEYS = {
+  selection: 'sidebarSelectionColorHex',
+  badge: 'sidebarNotificationBadgeColorHex',
+  flash: 'notificationPaneFlashColorHex',
+};
+let appearanceCache = { at: 0, value: null };
+
+function readAppearance() {
+  if (Date.now() - appearanceCache.at < 5000) return appearanceCache.value;
+  const value = {};
+  for (const [name, key] of Object.entries(APPEARANCE_KEYS)) {
+    try {
+      const v = execFileSync('/usr/bin/defaults', ['read', CMUX_DEFAULTS_DOMAIN, key], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      }).trim();
+      value[name] = /^#?[0-9a-fA-F]{6}$/.test(v) ? (v.startsWith('#') ? v : '#' + v) : null;
+    } catch {
+      value[name] = null; // not set
+    }
+  }
+  appearanceCache = { at: Date.now(), value };
+  return value;
+}
+
 async function findSurface(surfaceId) {
   const list = await cmux('mobile.workspace.list', {});
   for (const ws of list.workspaces || []) {
@@ -783,7 +813,13 @@ async function route(req, res) {
     if (!theme) await refreshThemeFromAnyTerminal();
     return sendJson(res, 200, {
       ok: true,
-      result: { workspaces, sidebar, notifications: notifications.notifications || [], theme: theme?.theme ?? null },
+      result: {
+        workspaces,
+        sidebar,
+        notifications: notifications.notifications || [],
+        theme: theme?.theme ?? null,
+        appearance: readAppearance(),
+      },
     });
   }
 

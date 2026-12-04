@@ -22,9 +22,28 @@ class ThemeController extends ChangeNotifier {
   TerminalTheme get terminal => _theme;
 
   static const _prefsKey = 'cached_theme_v1';
+  static const _appearanceKey = 'cached_appearance_v1';
+
+  SidebarAppearance _appearance = const SidebarAppearance();
+
+  /// Applies cmux's sidebar colors (from /state).
+  void setAppearance(SidebarAppearance a) {
+    if (a.signature == _appearance.signature) return;
+    _appearance = a;
+    notifyListeners();
+    SharedPreferences.getInstance().then(
+      (p) => p.setString(_appearanceKey, jsonEncode(a.toJson())),
+    );
+  }
 
   Future<void> loadCached() async {
     final prefs = await SharedPreferences.getInstance();
+    final rawAppearance = prefs.getString(_appearanceKey);
+    if (rawAppearance != null) {
+      try {
+        _appearance = SidebarAppearance.fromJson(jsonDecode(rawAppearance));
+      } catch (_) {}
+    }
     final raw = prefs.getString(_prefsKey);
     if (raw == null) return;
     try {
@@ -86,13 +105,20 @@ class ThemeController extends ChangeNotifier {
   /// Text that mirrors terminal content (the chat view).
   Color get termFg => _theme.foreground;
 
-  /// The selected workspace, like cmux's sidebar.
-  Color get highlight => _theme.cursor;
+  /// cmux's accent when a sidebar color isn't set (the system accent).
+  Color get _systemAccent =>
+      isDark ? const Color(0xFF0A84FF) : const Color(0xFF007AFF);
+
+  /// The selected workspace fill: cmux's Selection Highlight, exactly.
+  Color get highlight => _appearance.selection ?? _systemAccent;
   Color get onHighlight => _onColor(highlight);
 
-  /// Unread and attention marks (cmux uses the system accent for these).
-  Color get attention =>
-      isDark ? const Color(0xFF0A84FF) : const Color(0xFF007AFF);
+  /// Unread badges and dots: cmux's Notification Badge color.
+  Color get attention => _appearance.badge ?? _systemAccent;
+  Color get onAttention => _onColor(attention);
+
+  /// Ring around a workspace or tab that needs you: cmux's Pane Flash color.
+  Color get flash => _appearance.flash ?? _systemAccent;
   Color get success =>
       isDark ? const Color(0xFF30D158) : const Color(0xFF34C759);
   Color get danger =>

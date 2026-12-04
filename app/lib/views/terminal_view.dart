@@ -333,7 +333,7 @@ class _TerminalTabState extends State<TerminalTab> {
       constraints: BoxConstraints(maxHeight: size.height * 0.5),
       decoration: BoxDecoration(
         color: grid.background ?? theme.bg,
-        border: Border(top: BorderSide(color: theme.warning, width: 1.5)),
+        border: Border(top: BorderSide(color: theme.flash, width: 1.5)),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: ListView(

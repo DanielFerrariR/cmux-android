@@ -304,16 +304,48 @@ class CmuxNotification {
   );
 }
 
+/// cmux's sidebar colors (Selection Highlight, Notification Badge, Pane
+/// Flash). Null means "not set": cmux then uses its accent color.
+class SidebarAppearance {
+  const SidebarAppearance({this.selection, this.badge, this.flash});
+  final Color? selection;
+  final Color? badge;
+  final Color? flash;
+
+  static SidebarAppearance fromJson(Object? j) {
+    if (j is! Map) return const SidebarAppearance();
+    return SidebarAppearance(
+      selection: parseHexColor(j['selection']),
+      badge: parseHexColor(j['badge']),
+      flash: parseHexColor(j['flash']),
+    );
+  }
+
+  Map<String, String?> toJson() => {
+    'selection': _hex(selection),
+    'badge': _hex(badge),
+    'flash': _hex(flash),
+  };
+
+  static String? _hex(Color? c) => c == null
+      ? null
+      : '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  String get signature => toJson().values.join('|');
+}
+
 /// Full bridge state snapshot (`GET /state`).
 class CmuxState {
   CmuxState({
     required this.workspaces,
     required this.notifications,
     this.theme,
+    this.appearance = const SidebarAppearance(),
   });
   final List<WorkspaceInfo> workspaces;
   final List<CmuxNotification> notifications;
   final TerminalTheme? theme;
+  final SidebarAppearance appearance;
 
   factory CmuxState.fromJson(Map<String, dynamic> j) {
     final wsList = _maps((j['workspaces'] as Map?)?['workspaces']);
@@ -336,6 +368,7 @@ class CmuxState {
           .map(CmuxNotification.fromJson)
           .toList(),
       theme: TerminalTheme.fromJson(j['theme']),
+      appearance: SidebarAppearance.fromJson(j['appearance']),
     );
   }
 

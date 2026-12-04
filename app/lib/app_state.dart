@@ -112,6 +112,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       state = s;
       error = null;
       if (s.theme != null) theme.update(s.theme!);
+      theme.setAppearance(s.appearance);
       _ensureSelection();
       notifyListeners();
     } catch (e) {

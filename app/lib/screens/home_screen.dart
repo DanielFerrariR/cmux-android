@@ -342,7 +342,7 @@ class _TabStripState extends State<_TabStrip> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: attention
-                  ? t.attention
+                  ? t.flash
                   : (selected ? t.divider : Colors.transparent),
               width: attention ? 1.5 : 1,
             ),
@@ -793,7 +793,7 @@ class _WorkspaceCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: attention ? t.attention : Colors.transparent,
+                color: attention ? t.flash : Colors.transparent,
                 width: attention ? 1.5 : 1,
               ),
             ),
@@ -862,7 +862,7 @@ class _WorkspaceCard extends StatelessWidget {
                                     '$unread',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Colors.white,
+                                      color: t.onAttention,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
