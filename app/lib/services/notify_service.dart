@@ -177,6 +177,16 @@ class _EventsTaskHandler extends TaskHandler {
   int _backoff = 1;
   DateTime _lastEvent = DateTime.now();
 
+  /// The tab the app shows right now (null when it's in the background).
+  String? _visibleSurface;
+
+  @override
+  void onReceiveData(Object data) {
+    if (data is Map && data.containsKey('visible_surface')) {
+      _visibleSurface = data['visible_surface'] as String?;
+    }
+  }
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     await NotifyService._initPlugin();
@@ -200,7 +210,12 @@ class _EventsTaskHandler extends TaskHandler {
             notificationText: 'Connected to ${conn.host}',
           );
         } else if (e.event == 'notification') {
-          NotifyService.show(e.data);
+          // Like cmux, no system alert for the tab you're looking at: the
+          // app flashes it instead.
+          final sid = e.data['surface_id'];
+          if (sid == null || sid != _visibleSurface) {
+            NotifyService.show(e.data);
+          }
           FlutterForegroundTask.sendDataToMain({'type': 'notification'});
         }
       },

@@ -597,20 +597,39 @@ class _Sidebar extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New workspace'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: t.fg,
-                    side: BorderSide(color: t.divider),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('New workspace'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: t.fg,
+                        side: BorderSide(color: t.divider),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => _newWorkspace(context),
                     ),
                   ),
-                  onPressed: () => _newWorkspace(context),
-                ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: t.fg,
+                      side: BorderSide(color: t.divider),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () => _newGroup(context),
+                    child: const Tooltip(
+                      message: 'New group',
+                      child: Icon(Icons.create_new_folder_outlined, size: 20),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 6),
@@ -656,6 +675,21 @@ class _Sidebar extends StatelessWidget {
     return items;
   }
 
+  /// An empty group (cmux gives it its own workspace), in the folder of the
+  /// workspace you're looking at.
+  Future<void> _newGroup(BuildContext context) async {
+    final app = AppStateScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final name = await promptText(context, 'New group');
+    if (name == null || name.isEmpty) return;
+    try {
+      await app.client.createGroup(name, cwd: app.selectedWorkspace?.cwd);
+      await app.refresh(force: true);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   /// Like cmux's + button: no questions. The new workspace starts in the
   /// folder of the one you're looking at (cmux's "inherit working
   /// directory") and takes its name from the terminal.
@@ -685,6 +719,94 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
+/// Picks a group for [ws], or makes a new one around it.
+Future<void> _moveToGroup(
+  BuildContext context,
+  AppState app,
+  WorkspaceInfo ws,
+) async {
+  final groups = [
+    for (final g in app.state?.groups ?? const <WorkspaceGroup>[])
+      if (g.id != ws.groupId) g,
+  ];
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(title: Text('Move "${ws.title}" to')),
+          for (final g in groups)
+            ListTile(
+              leading: const Icon(Icons.folder),
+              title: Text(g.name),
+              onTap: () => Navigator.pop(c, g.id),
+            ),
+          ListTile(
+            leading: const Icon(Icons.create_new_folder_outlined),
+            title: const Text('New group…'),
+            onTap: () => Navigator.pop(c, ''),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice.isNotEmpty) {
+    await app.client.addToGroup(choice, ws.id);
+    return;
+  }
+  final name = await promptText(context, 'New group');
+  if (name == null || name.isEmpty) return;
+  await app.client.createGroup(name, workspaceIds: [ws.id]);
+}
+
+/// Long-press on a group header: rename it or dissolve it.
+Future<void> _groupActions(BuildContext from, WorkspaceGroup g) async {
+  final context = Navigator.of(from).context;
+  final app = AppStateScope.read(context);
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(title: Text(g.name)),
+          ListTile(
+            leading: const Icon(Icons.edit),
+            title: const Text('Rename group'),
+            onTap: () => Navigator.pop(c, 'rename'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_off_outlined),
+            title: const Text('Ungroup'),
+            subtitle: const Text('Its workspaces stay open'),
+            onTap: () => Navigator.pop(c, 'ungroup'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (action == null || !context.mounted) return;
+  try {
+    if (action == 'rename') {
+      final name = await promptText(context, 'Rename group', initial: g.name);
+      if (name != null && name.isNotEmpty) {
+        await app.client.renameGroup(g.id, name);
+      }
+    } else if (action == 'ungroup') {
+      await app.client.ungroup(g.id);
+    }
+    await app.refresh();
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+}
+
 /// "⌄ 📁 Group 1": tap to open the group's own workspace, chevron to fold.
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader({required this.group});
@@ -705,6 +827,7 @@ class _GroupHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
+          onLongPress: () => _groupActions(context, group),
           onTap: group.anchorId == null
               ? () => app.toggleGroup(group)
               : () {
@@ -1019,6 +1142,17 @@ class _WorkspaceCard extends StatelessWidget {
               onTap: () => Navigator.pop(c, 'rename'),
             ),
             ListTile(
+              leading: const Icon(Icons.drive_file_move_outline),
+              title: const Text('Move to group…'),
+              onTap: () => Navigator.pop(c, 'move'),
+            ),
+            if (ws.groupId != null)
+              ListTile(
+                leading: const Icon(Icons.folder_off_outlined),
+                title: const Text('Remove from group'),
+                onTap: () => Navigator.pop(c, 'ungroup'),
+              ),
+            ListTile(
               leading: const Icon(Icons.close),
               title: const Text('Close workspace'),
               onTap: () => Navigator.pop(c, 'close'),
@@ -1042,6 +1176,12 @@ class _WorkspaceCard extends StatelessWidget {
           if (name != null && name.isNotEmpty) {
             await app.client.renameWorkspace(ws.id, name);
           }
+          break;
+        case 'move':
+          await _moveToGroup(context, app, ws);
+          break;
+        case 'ungroup':
+          await app.client.removeFromGroup(ws.id);
           break;
         case 'close':
           if (!context.mounted) return;

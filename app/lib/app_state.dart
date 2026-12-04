@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
 import 'api/bridge_client.dart';
 import 'api/connection.dart';
 import 'models/models.dart';
@@ -47,6 +49,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Surfaces to flash, like cmux's pane flash (a double blink).
+  final _flashes = StreamController<String>.broadcast();
+  Stream<String> get flashes => _flashes.stream;
+  void flash(String surfaceId) => _flashes.add(surfaceId);
+
+  /// Like cmux's paneFlashOnTyping: typing in a tab dismisses its
+  /// notifications, with a flash. Just looking at it does not.
+  void noteInput(String surfaceId) {
+    final ws = selectedWorkspaceId;
+    if (ws == null || (state?.unreadForSurface(surfaceId) ?? 0) == 0) return;
+    flash(surfaceId);
+    client.markSurfaceRead(ws, surfaceId).then((_) => refresh());
+  }
+
   Timer? _poll;
   StreamSubscription<BridgeEvent>? _events;
   bool _foreground = true;
@@ -77,6 +93,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             theme.updateFromJson(e.data['theme']);
             break;
           case 'notification':
+            // A notification for the tab on screen flashes it, like cmux
+            // flashes the focused pane.
+            final sid = e.data['surface_id'];
+            if (_foreground && sid is String && sid == selectedSurfaceId) {
+              flash(sid);
+            }
+            refresh();
+            break;
           case 'notification_state':
             refresh();
             break;
@@ -168,10 +192,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (selectedSurfaceId == id) return;
     selectedSurfaceId = id;
     notifyListeners();
-    final ws = selectedWorkspaceId;
-    if (ws != null && (state?.unreadForSurface(id) ?? 0) > 0) {
-      client.markSurfaceRead(ws, id).then((_) => refresh());
-    }
   }
 
   /// Opens the workspace/tab a notification points at.
@@ -211,10 +231,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool get isForeground => _foreground;
 
   String? _savedWs, _savedSurface;
+  String? _toldService = '';
+
+  /// Tells the notification service which tab is on screen, so it doesn't
+  /// also post an Android notification for it.
+  void _tellServiceVisible() {
+    final visible = _foreground ? selectedSurfaceId : null;
+    if (visible == _toldService) return;
+    _toldService = visible;
+    FlutterForegroundTask.sendDataToTask({'visible_surface': visible});
+  }
 
   @override
   void notifyListeners() {
     super.notifyListeners();
+    _tellServiceVisible();
     if (_savedWs != selectedWorkspaceId || _savedSurface != selectedSurfaceId) {
       _savedWs = selectedWorkspaceId;
       _savedSurface = selectedSurfaceId;
@@ -230,6 +261,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _events?.cancel();
+    _flashes.close();
     client.close();
     super.dispose();
   }

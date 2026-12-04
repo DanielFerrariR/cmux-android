@@ -106,6 +106,7 @@ class _InputBarState extends State<InputBar> {
   Future<void> _guard(Future<void> Function() f) async {
     try {
       await f();
+      _app.noteInput(widget.surfaceId);
       widget.onSent?.call();
     } catch (e) {
       if (!mounted) return;

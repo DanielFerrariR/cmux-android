@@ -176,6 +176,36 @@ class BridgeClient {
   Future<dynamic> renameWorkspace(String workspaceId, String title) =>
       rpc('workspace.rename', {'workspace_id': workspaceId, 'title': title});
 
+  // Workspace groups (cmux's sidebar folders) -----------------------------------
+
+  /// A new group named [name]. With [workspaceIds] it gathers those
+  /// workspaces; without, cmux makes it an empty group with its own
+  /// workspace starting in [cwd].
+  Future<dynamic> createGroup(
+    String name, {
+    List<String> workspaceIds = const [],
+    String? cwd,
+  }) => rpc('workspace.group.create', {
+    'name': name,
+    if (workspaceIds.isNotEmpty) 'child_workspace_ids': workspaceIds,
+    if (cwd != null && cwd.isNotEmpty) 'cwd': cwd,
+  });
+
+  Future<dynamic> addToGroup(String groupId, String workspaceId) => rpc(
+    'workspace.group.add',
+    {'group_id': groupId, 'workspace_id': workspaceId},
+  );
+
+  Future<dynamic> removeFromGroup(String workspaceId) =>
+      rpc('workspace.group.remove', {'workspace_id': workspaceId});
+
+  Future<dynamic> renameGroup(String groupId, String name) =>
+      rpc('workspace.group.rename', {'group_id': groupId, 'name': name});
+
+  /// Dissolves the group; its workspaces stay open.
+  Future<dynamic> ungroup(String groupId) =>
+      rpc('workspace.group.ungroup', {'group_id': groupId});
+
   /// Like [closeSurface], forced: the phone has already asked.
   Future<dynamic> closeWorkspace(String workspaceId) =>
       rpc('workspace.close', {'workspace_id': workspaceId, 'force': true});

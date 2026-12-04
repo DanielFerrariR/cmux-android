@@ -33,7 +33,21 @@ class TerminalTab extends StatefulWidget {
   State<TerminalTab> createState() => _TerminalTabState();
 }
 
-class _TerminalTabState extends State<TerminalTab> {
+class _TerminalTabState extends State<TerminalTab>
+    with SingleTickerProviderStateMixin {
+  /// cmux's pane flash: two quick blinks of a ring around the terminal.
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  late final Animation<double> _flashOpacity = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
+  ]).animate(_flash);
+  StreamSubscription<String>? _flashSub;
+
   RenderGrid? _grid;
   String _gridSig = '';
   String? _error;
@@ -70,6 +84,9 @@ class _TerminalTabState extends State<TerminalTab> {
       _transcriptVersion = cached.version;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncActive());
+    _flashSub = AppStateScope.read(context).flashes.listen((id) {
+      if (id == widget.surface.id && mounted) _flash.forward(from: 0);
+    });
   }
 
   @override
@@ -195,6 +212,8 @@ class _TerminalTabState extends State<TerminalTab> {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _flashSub?.cancel();
+    _flash.dispose();
     super.dispose();
   }
 
@@ -214,41 +233,14 @@ class _TerminalTabState extends State<TerminalTab> {
     return Column(
       children: [
         Expanded(
-          child: Container(
-            color: bg,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final size = Size(
-                  constraints.maxWidth - 8,
-                  constraints.maxHeight - 4,
-                );
-                if (showChat) return _buildChat(theme, size);
-                if (waitForChat) {
-                  return Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: theme.muted,
-                      ),
-                    ),
-                  );
-                }
-                return GestureDetector(
-                  // Pinch to change the font size; rows re-wrap to the new
-                  // column count (or the terminal is resized, if asked).
-                  onScaleStart: (_) => _baseFontSize = _fontSize,
-                  onScaleUpdate: (d) {
-                    final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
-                    if ((f - _fontSize).abs() > 0.4) {
-                      setState(() => _fontSize = (f * 2).round() / 2);
-                    }
-                  },
-                  child: _buildGrid(theme, size),
-                );
-              },
-            ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _content(theme, bg, showChat, waitForChat),
+              ),
+              // cmux's unread pane ring, and the flash on top of it.
+              Positioned.fill(child: IgnorePointer(child: _ring(theme, app))),
+            ],
           ),
         ),
         if (_error != null)
@@ -270,6 +262,66 @@ class _TerminalTabState extends State<TerminalTab> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _content(
+    ThemeController theme,
+    Color bg,
+    bool showChat,
+    bool waitForChat,
+  ) => Container(
+    color: bg,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth - 8, constraints.maxHeight - 4);
+        if (showChat) return _buildChat(theme, size);
+        if (waitForChat) {
+          return Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: theme.muted,
+              ),
+            ),
+          );
+        }
+        return GestureDetector(
+          // Pinch to change the font size; rows re-wrap to the new
+          // column count (or the terminal is resized, if asked).
+          onScaleStart: (_) => _baseFontSize = _fontSize,
+          onScaleUpdate: (d) {
+            final f = (_baseFontSize * d.scale).clamp(7.0, 22.0);
+            if ((f - _fontSize).abs() > 0.4) {
+              setState(() => _fontSize = (f * 2).round() / 2);
+            }
+          },
+          child: _buildGrid(theme, size),
+        );
+      },
+    ),
+  );
+
+  Widget _ring(ThemeController theme, AppState app) {
+    final unread = (app.state?.unreadForSurface(widget.surface.id) ?? 0) > 0;
+    return AnimatedBuilder(
+      animation: _flashOpacity,
+      builder: (context, _) {
+        final f = _flashOpacity.value;
+        if (!unread && f == 0) return const SizedBox.shrink();
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: unread
+                  ? Color.lerp(theme.flash, theme.fg, f)!
+                  : theme.flash.withValues(alpha: f),
+              width: unread ? 2 + f : 3,
+            ),
+          ),
+        );
+      },
     );
   }
 
