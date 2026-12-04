@@ -1021,9 +1021,7 @@ class _WorkspaceCard extends StatelessWidget {
                                 (ws.anyNeedsInput ? t.warning : t.attention),
                             onFill ?? mutedColor,
                           ),
-                        if (branch != null ||
-                            ws.ports.isNotEmpty ||
-                            ws.pullRequests.isNotEmpty)
+                        if (branch != null || ws.pullRequests.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
                             child: Wrap(
@@ -1044,16 +1042,6 @@ class _WorkspaceCard extends StatelessWidget {
                                     null,
                                     'PR ${_prLabel(ws.pullRequests.first)}',
                                   ),
-                                if (ws.ports.isNotEmpty)
-                                  _meta(
-                                    t,
-                                    mutedColor,
-                                    null,
-                                    ws.ports
-                                        .take(3)
-                                        .map((p) => ':$p')
-                                        .join(' '),
-                                  ),
                               ],
                             ),
                           ),
@@ -1063,6 +1051,30 @@ class _WorkspaceCard extends StatelessWidget {
                             ws.cwd!.replaceFirst(RegExp(r'^/Users/[^/]+'), '~'),
                             mutedColor,
                             mono: true,
+                          ),
+                        // Every listening port, underlined, under the path
+                        // as in cmux.
+                        if (ws.ports.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                for (final p in ws.ports)
+                                  Text(
+                                    ':$p',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: mutedColor,
+                                      fontFamily: kMonoFont,
+                                      fontFamilyFallback: kMonoFallback,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: mutedColor,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                       ],
                     ),
