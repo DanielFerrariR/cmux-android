@@ -47,6 +47,8 @@ class _TerminalTabState extends State<TerminalTab>
     TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
   ]).animate(_flash);
   StreamSubscription<String>? _flashSub;
+  Offset? _downAt;
+  DateTime? _downTime;
 
   RenderGrid? _grid;
   String _gridSig = '';
@@ -235,8 +237,27 @@ class _TerminalTabState extends State<TerminalTab>
         Expanded(
           child: Stack(
             children: [
+              // Like clicking a pane in cmux: a tap clears its unread ring.
+              // A Listener, so scrolling and pinching still work; only a
+              // short touch that barely moved counts as a tap.
               Positioned.fill(
-                child: _content(theme, bg, showChat, waitForChat),
+                child: Listener(
+                  onPointerDown: (e) {
+                    _downAt = e.position;
+                    _downTime = DateTime.now();
+                  },
+                  onPointerUp: (e) {
+                    final at = _downAt;
+                    final t0 = _downTime;
+                    if (at == null || t0 == null) return;
+                    if ((e.position - at).distance < 12 &&
+                        DateTime.now().difference(t0) <
+                            const Duration(milliseconds: 400)) {
+                      app.dismissUnread(widget.surface.id);
+                    }
+                  },
+                  child: _content(theme, bg, showChat, waitForChat),
+                ),
               ),
               // cmux's unread pane ring, and the flash on top of it.
               Positioned.fill(child: IgnorePointer(child: _ring(theme, app))),

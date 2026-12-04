@@ -56,10 +56,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Like cmux's paneFlashOnTyping: typing in a tab dismisses its
   /// notifications, with a flash. Just looking at it does not.
-  void noteInput(String surfaceId) {
+  void noteInput(String surfaceId) => dismissUnread(surfaceId, flash: true);
+
+  /// Marks a tab's notifications read, as clicking a pane does in cmux.
+  void dismissUnread(String surfaceId, {bool flash = false}) {
     final ws = selectedWorkspaceId;
     if (ws == null || (state?.unreadForSurface(surfaceId) ?? 0) == 0) return;
-    flash(surfaceId);
+    if (flash) this.flash(surfaceId);
     client.markSurfaceRead(ws, surfaceId).then((_) => refresh());
   }
 
