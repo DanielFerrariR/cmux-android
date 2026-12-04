@@ -47,6 +47,10 @@ class _TerminalTabState extends State<TerminalTab>
     TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
   ]).animate(_flash);
   StreamSubscription<String>? _flashSub;
+
+  /// The spinner/"done" rows from the last screen where the Mac wasn't
+  /// scrolled up.
+  List<List<TerminalRun>> _lastNotes = const [];
   Offset? _downAt;
   DateTime? _downTime;
 
@@ -381,7 +385,19 @@ class _TerminalTabState extends State<TerminalTab>
     );
     final screen = gridRunRows(screenOnly, theme.terminal, _fontSize);
     final asking = _awaitingHuman;
-    final block = asking ? screen : claudeLiveBlock(screen);
+    List<List<TerminalRun>> block;
+    if (asking) {
+      block = screen;
+    } else {
+      // When the Mac is scrolled up, the spinner/"done" line isn't on its
+      // screen: keep showing the last one seen at the bottom.
+      final parts = claudeLiveParts(screen);
+      if (!parts.macScrolled) _lastNotes = parts.notes;
+      block = [
+        ...(parts.macScrolled ? _lastNotes : parts.notes),
+        ...parts.status,
+      ];
+    }
     if (block.isEmpty) return const SizedBox.shrink();
     var rows = rewrapRows(
       block,

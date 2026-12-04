@@ -171,10 +171,14 @@ class _Line {
         (ind - (sourceCols - w)).abs() <= 2) {
       final pad = (cols - (w - ind)) ~/ 2;
       return [
-        _runs([
-          for (var i = 0; i < pad; i++) _Tok(' ', 1, const TextStyle()),
-          ..._afterCells(ind),
-        ], 0, pad + w - ind),
+        _runs(
+          [
+            for (var i = 0; i < pad; i++) _Tok(' ', 1, const TextStyle()),
+            ..._afterCells(ind),
+          ],
+          0,
+          pad + w - ind,
+        ),
       ];
     }
     if (w <= cols) return [_runs(toks, 0, w)];
@@ -281,6 +285,25 @@ class _Line {
 /// status lines under it. The input box itself is left out (the phone has its
 /// own input field). Empty if the screen has no input box.
 List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
+  final p = claudeLiveParts(screenRows);
+  return [...p.notes, ...p.status];
+}
+
+/// [claudeLiveBlock] in its two parts: [notes] above the input box and
+/// [status] under it. [macScrolled] is set when Claude Code on the Mac is
+/// scrolled up ("Jump to bottom"): the rows above the box are then old
+/// conversation, not the live spinner, so [notes] is left empty.
+({
+  List<List<TerminalRun>> notes,
+  List<List<TerminalRun>> status,
+  bool macScrolled,
+})
+claudeLiveParts(List<List<TerminalRun>> screenRows) {
+  const none = (
+    notes: <List<TerminalRun>>[],
+    status: <List<TerminalRun>>[],
+    macScrolled: false,
+  );
   final text = [for (final r in screenRows) _Line.fromRuns(r).text];
   final lines = [for (final r in screenRows) _Line.fromRuns(r)];
   var end = text.length - 1;
@@ -294,7 +317,15 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
       break;
     }
   }
-  if (prompt < 0) return const [];
+  if (prompt < 0) return none;
+  // Claude Code's own hint, centered on the row; conversation text that
+  // merely starts with these words sits at the left edge.
+  bool isJumpHint(int k) =>
+      lines[k].indent >= 8 && text[k].trimLeft().startsWith('Jump to bottom');
+  var macScrolled = false;
+  for (var k = 0; k < text.length; k++) {
+    if (isJumpHint(k)) macScrolled = true;
+  }
   var start = prompt;
   for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
     if (lines[i].isRule) {
@@ -325,7 +356,7 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
     final t = text[i].trimLeft();
     // "Jump to bottom" is about the Mac's scroll position; the phone
     // scrolls on its own, so it isn't part of the live block.
-    if (t.startsWith('Jump to bottom')) {
+    if (lines[i].indent >= 8 && t.startsWith('Jump to bottom')) {
       i--;
       continue;
     }
@@ -339,18 +370,23 @@ List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
     i--;
     if (isSpinner) break; // the spinner line is the top of the block
   }
-  final out = <List<TerminalRun>>[];
+  final notes = <List<TerminalRun>>[];
+  final status = <List<TerminalRun>>[];
   var blank = false;
   for (var k = start; k <= end; k++) {
     if (k >= boxTop && k <= boxBottom) continue;
-    if (text[k].trimLeft().startsWith('Jump to bottom')) continue;
+    if (isJumpHint(k)) continue;
     if (lines[k].isBlank) {
       if (blank) continue; // collapse runs of blank rows
       blank = true;
     } else {
       blank = false;
     }
-    out.add(screenRows[k]);
+    if (k < boxTop) {
+      if (!macScrolled) notes.add(screenRows[k]);
+    } else {
+      status.add(screenRows[k]);
+    }
   }
-  return out;
+  return (notes: notes, status: status, macScrolled: macScrolled);
 }

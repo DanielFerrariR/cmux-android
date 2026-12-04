@@ -83,7 +83,6 @@ void main() {
         '⏺ Earlier answer text',
         '',
         '· Finagling… (23s)',
-        '${' ' * 13}Jump to bottom',
         '${' ' * 25}5% left',
         '$rule name ─',
         '❯ my draft',
@@ -95,6 +94,21 @@ void main() {
       ['· Finagling… (23s)', '${' ' * 25}5% left', '  ⏵⏵ auto mode on'],
     );
     expect(block(['just a shell \$ ']), isEmpty);
+    // Scrolled up on the Mac: the rows above the box are old conversation.
+    final scrolled = claudeLiveParts([
+      for (final r in [
+        '⏺ An old answer',
+        '${' ' * 13}Jump to bottom',
+        '$rule name ─',
+        '❯ ',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ])
+        _row(r),
+    ]);
+    expect(scrolled.macScrolled, isTrue);
+    expect(scrolled.notes, isEmpty);
+    expect(scrolled.status.map(_plain), ['  ⏵⏵ auto mode on']);
     expect(
       block([
         'old',
