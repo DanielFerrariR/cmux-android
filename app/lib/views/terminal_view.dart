@@ -92,7 +92,7 @@ class _TerminalTabState extends State<TerminalTab> {
   ({int cols, int rows})? _phoneViewport() {
     final size = _viewSize;
     if (size == null) return null;
-    final m = _measureCell(_fontSize);
+    final m = measureCell(_fontSize);
     final cols = max(20, (size.width / m.width).floor());
     final rows = max(8, (size.height / m.height).floor());
     return (cols: cols, rows: rows);
@@ -183,25 +183,6 @@ class _TerminalTabState extends State<TerminalTab> {
   }
 
   // Cell metrics for the mono font --------------------------------------------------
-
-  static final Map<double, Size> _cellCache = {};
-
-  static Size _measureCell(double fontSize) {
-    return _cellCache.putIfAbsent(fontSize, () {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: 'MMMMMMMMMM',
-          style: TextStyle(
-            fontFamily: kMonoFont,
-            fontSize: fontSize,
-            height: 1.2,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      return Size(tp.width / 10, tp.height);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -308,8 +289,12 @@ class _TerminalTabState extends State<TerminalTab> {
       );
     }
     // With fit off, shrink the Mac-sized grid to the screen width (pinch to zoom).
-    final fontSize = fit ? _fontSize : _fontForWidth(size.width, grid.columns);
-    final cell = _measureCell(fontSize);
+    // In fit mode a frame can still be Mac-wide while cmux resizes: shrink it
+    // to the width instead of cutting it off.
+    final fontSize = fit
+        ? min(_fontSize, _fontForWidth(size.width, grid.columns))
+        : _fontForWidth(size.width, grid.columns);
+    final cell = measureCell(fontSize);
     final rows = _buildRows(grid, theme, fontSize);
     final list = ListView.builder(
       reverse: true, // anchored to the bottom like a terminal
@@ -328,7 +313,7 @@ class _TerminalTabState extends State<TerminalTab> {
   }
 
   double _fontForWidth(double width, int columns) {
-    final perPoint = _measureCell(10).width / 10;
+    final perPoint = measureCell(10).width / 10;
     return (width / (columns * perPoint)).clamp(3.0, 16.0);
   }
 
@@ -339,7 +324,106 @@ class _TerminalTabState extends State<TerminalTab> {
   ) => buildTerminalRows(grid, theme.terminal, fontSize);
 }
 
-/// Turns a render grid into one Text.rich per terminal row (scrollback first).
+/// Width and height of one terminal cell at [fontSize] in the bundled mono font.
+final Map<double, Size> _cellCache = {};
+Size measureCell(double fontSize) {
+  return _cellCache.putIfAbsent(fontSize, () {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'MMMMMMMMMM',
+        style: TextStyle(
+          fontFamily: kMonoFont,
+          fontSize: fontSize,
+          height: 1.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    return Size(tp.width / 10, tp.height);
+  });
+}
+
+/// A run of text that occupies [cells] terminal cells starting at [column].
+class TerminalRun {
+  const TerminalRun(this.column, this.cells, this.text, this.style);
+  final int column;
+  final int cells;
+  final String text;
+  final TextStyle style;
+}
+
+/// One terminal row, painted cell-exact: every run starts at its own column and
+/// is squeezed to its cell count, so glyphs the bundled font lacks (Claude
+/// Code's ⏺ ⎿ ⏵ ✻, emoji…) can't push the rest of the row off screen.
+class TerminalRow extends StatelessWidget {
+  const TerminalRow({super.key, required this.runs, required this.cell});
+  final List<TerminalRun> runs;
+  final Size cell;
+
+  String get plainText {
+    final b = StringBuffer();
+    for (final r in runs) {
+      while (b.length < r.column) {
+        b.write(' ');
+      }
+      b.write(r.text);
+    }
+    return b.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cols = runs.isEmpty ? 0 : runs.last.column + runs.last.cells;
+    return CustomPaint(
+      size: Size(cols * cell.width, cell.height),
+      painter: _RowPainter(runs, cell),
+    );
+  }
+}
+
+class _RowPainter extends CustomPainter {
+  _RowPainter(this.runs, this.cell);
+  final List<TerminalRun> runs;
+  final Size cell;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final r in runs) {
+      final x = r.column * cell.width;
+      final w = r.cells * cell.width;
+      final bg = r.style.background;
+      if (bg != null) {
+        canvas.drawRect(Rect.fromLTWH(x, 0, w, cell.height), bg);
+      }
+      if (r.text.trim().isEmpty) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: r.text, style: r.style.copyWith(background: null)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      final sx = runScale(tp.width, r.cells, cell.width);
+      canvas.save();
+      canvas.translate(x, (cell.height - tp.height) / 2);
+      if (sx != 1) canvas.scale(sx, 1);
+      tp.paint(canvas, Offset.zero);
+      canvas.restore();
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RowPainter old) => old.runs != runs || old.cell != cell;
+}
+
+/// Horizontal scale that makes text [painted] px wide fill exactly [cells]
+/// cells; 1 when it already does (within half a pixel).
+double runScale(double painted, int cells, double cellWidth) {
+  final want = cells * cellWidth;
+  if (painted <= 0 || (painted - want).abs() < 0.5) return 1;
+  return want / painted;
+}
+
+/// Turns a render grid into one [TerminalRow] per terminal row (scrollback first).
 List<Widget> buildTerminalRows(
   RenderGrid grid,
   TerminalTheme theme,
@@ -347,6 +431,7 @@ List<Widget> buildTerminalRows(
 ) {
   final defaultFg = grid.foreground ?? theme.foreground;
   final defaultBg = grid.background ?? theme.background;
+  final cell = measureCell(fontSize);
   final base = TextStyle(
     fontFamily: kMonoFont,
     fontSize: fontSize,
@@ -363,8 +448,7 @@ List<Widget> buildTerminalRows(
     for (var r = 0; r < count; r++) {
       final rowSpans = [...?byRow[r]]
         ..sort((a, b) => a.column.compareTo(b.column));
-      final children = <InlineSpan>[];
-      var col = 0;
+      final runs = <TerminalRun>[];
       final cursor =
           withCursor &&
               grid.cursor != null &&
@@ -372,54 +456,48 @@ List<Widget> buildTerminalRows(
               grid.cursor!.row == r
           ? grid.cursor!.column
           : -1;
-      void pad(int to) {
-        if (to > col) {
-          children.add(TextSpan(text: ' ' * (to - col)));
-          col = to;
-        }
-      }
-
+      var cursorDrawn = false;
       for (final s in rowSpans) {
-        pad(s.column);
-        final st = grid.styles[s.styleId];
-        var style = _styleFor(st, base, defaultFg, defaultBg);
+        final style = _styleFor(
+          grid.styles[s.styleId],
+          base,
+          defaultFg,
+          defaultBg,
+        );
+        final chars = s.text.characters.toList();
         if (cursor >= s.column &&
             cursor < s.column + s.cellWidth &&
-            s.text.length == s.cellWidth) {
+            chars.length == s.cellWidth) {
           // Split the span around the cursor cell.
           final i = cursor - s.column;
           if (i > 0) {
-            children.add(TextSpan(text: s.text.substring(0, i), style: style));
+            runs.add(
+              TerminalRun(s.column, i, chars.sublist(0, i).join(), style),
+            );
           }
-          children.add(
-            TextSpan(
-              text: s.text.substring(i, i + 1),
-              style: _cursorStyle(base, grid, theme),
-            ),
+          runs.add(
+            TerminalRun(cursor, 1, chars[i], _cursorStyle(base, grid, theme)),
           );
-          if (i + 1 < s.text.length) {
-            children.add(TextSpan(text: s.text.substring(i + 1), style: style));
+          if (i + 1 < chars.length) {
+            runs.add(
+              TerminalRun(
+                cursor + 1,
+                chars.length - i - 1,
+                chars.sublist(i + 1).join(),
+                style,
+              ),
+            );
           }
+          cursorDrawn = true;
         } else {
-          children.add(TextSpan(text: s.text, style: style));
+          runs.add(TerminalRun(s.column, s.cellWidth, s.text, style));
         }
-        col = s.column + s.cellWidth;
       }
-      if (cursor >= col) {
-        pad(cursor);
-        children.add(
-          TextSpan(text: ' ', style: _cursorStyle(base, grid, theme)),
-        );
-        col++;
+      if (cursor >= 0 && !cursorDrawn) {
+        runs.add(TerminalRun(cursor, 1, ' ', _cursorStyle(base, grid, theme)));
+        runs.sort((a, b) => a.column.compareTo(b.column));
       }
-      out.add(
-        Text.rich(
-          TextSpan(style: base, children: children),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.clip,
-        ),
-      );
+      out.add(TerminalRow(runs: runs, cell: cell));
     }
   }
 
