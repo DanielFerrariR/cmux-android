@@ -55,8 +55,9 @@ bridge/install.sh
 ```
 
 The installer does four things:
-- creates a bridge token and a socket password in `~/.config/cmux-bridge/` (mode 600);
-- switches cmux's socket access to **password** mode, after backing up `~/.config/cmux/cmux.json`;
+- creates a bridge token in `~/.config/cmux-bridge/` (mode 600);
+- reuses cmux's socket password (`~/.local/state/cmux/socket-control-password`), or creates one if you don't have it yet;
+- switches cmux's socket access to **password** mode by adding one line to `~/.config/cmux/cmux.json`. It backs the file up first, keeps its comments, and never writes the password into it;
 - installs a LaunchAgent (`io.github.danielferrarir.cmux-bridge`), so the bridge is always on and starts again at login;
 - prints a `cmux-bridge://` setup link, plus a QR code if `qrencode` is installed.
 
