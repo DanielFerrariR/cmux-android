@@ -328,6 +328,7 @@ const ALLOWED_METHODS = new Set([
   'pane.create',
   // browser (read / navigation; input goes through /browser/* helpers)
   'browser.url.get',
+  'browser.viewport.set',
   'browser.get.title',
   'browser.back',
   'browser.forward',
