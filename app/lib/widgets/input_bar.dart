@@ -89,9 +89,6 @@ class _InputBarState extends State<InputBar> {
 
   bool _ctrl = false, _ctrlLock = false;
   bool _alt = false, _altLock = false;
-  bool _direct = false; // each keystroke goes straight to the terminal
-  bool _autoEnter = true;
-  String _lastDirect = '';
   bool _sending = false;
 
   @override
@@ -181,7 +178,7 @@ class _InputBarState extends State<InputBar> {
 
   Future<void> _submit({bool? enter}) async {
     final text = _ctl.text;
-    final pressEnter = enter ?? _autoEnter;
+    final pressEnter = enter ?? true;
     if (text.isEmpty) {
       if (pressEnter) await _sendKey('enter');
       return;
@@ -205,49 +202,12 @@ class _InputBarState extends State<InputBar> {
     }
   }
 
-  // Compose-mode: a single typed char while Ctrl/Alt is armed becomes a chord.
-  // Direct-mode: every change is forwarded immediately.
+  // A single typed char while Ctrl/Alt is armed becomes a chord.
   void _onChanged(String value) {
-    if (_direct) {
-      final prev = _lastDirect;
-      if (value.length > prev.length && value.startsWith(prev)) {
-        final added = value.substring(prev.length);
-        if ((_ctrl || _alt) && added.length == 1) {
-          _sendCharWithModifiers(added);
-        } else {
-          _sendRaw(added.replaceAll('\n', '\r'));
-        }
-      } else if (value.length < prev.length && prev.startsWith(value)) {
-        for (var i = 0; i < prev.length - value.length; i++) {
-          _sendKey('backspace');
-        }
-      } else if (value != prev) {
-        // Autocorrect replaced a word: erase what we sent and resend.
-        for (var i = 0; i < prev.length; i++) {
-          _sendKey('backspace');
-        }
-        _sendRaw(value);
-      }
-      _lastDirect = value;
-      if (value.length > 200) {
-        _ctl.clear();
-        _lastDirect = '';
-      }
-      return;
-    }
     if ((_ctrl || _alt) && value.length == 1) {
       _sendCharWithModifiers(value);
       _ctl.clear();
     }
-  }
-
-  void _toggleDirect() {
-    setState(() {
-      _direct = !_direct;
-      _ctl.clear();
-      _lastDirect = '';
-    });
-    _focus.requestFocus();
   }
 
   Future<void> _openPalette() async {
@@ -309,16 +269,9 @@ class _InputBarState extends State<InputBar> {
                       focusNode: _focus,
                       onChanged: _onChanged,
                       minLines: 1,
-                      maxLines: _direct ? 1 : 5,
-                      autocorrect: !_direct,
-                      enableSuggestions: !_direct,
-                      keyboardType: _direct
-                          ? TextInputType.visiblePassword
-                          : TextInputType.multiline,
-                      textInputAction: _direct
-                          ? TextInputAction.send
-                          : TextInputAction.newline,
-                      onSubmitted: _direct ? (_) => _sendKey('enter') : null,
+                      maxLines: 5,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
                       style: TextStyle(
                         fontFamily: kMonoFont,
                         fontFamilyFallback: kMonoFallback,
@@ -327,13 +280,11 @@ class _InputBarState extends State<InputBar> {
                       ),
                       cursorColor: theme.accent,
                       decoration: InputDecoration(
-                        hintText: _direct
-                            ? 'Direct typing: keys go straight through'
-                            : (_ctrl
-                                  ? 'Ctrl + key…'
-                                  : _alt
-                                  ? 'Alt + key…'
-                                  : 'Message or command'),
+                        hintText: _ctrl
+                            ? 'Ctrl + key…'
+                            : _alt
+                            ? 'Alt + key…'
+                            : 'Message or command',
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 10,
@@ -342,23 +293,20 @@ class _InputBarState extends State<InputBar> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  if (!_direct)
-                    GestureDetector(
-                      onLongPress: () {
-                        HapticFeedback.mediumImpact();
-                        _submit(enter: !_autoEnter);
-                      },
-                      child: _roundIcon(
-                        theme,
-                        _autoEnter ? Icons.send : Icons.keyboard_tab,
-                        _autoEnter
-                            ? 'Send + Enter (long-press: no Enter)'
-                            : 'Type without Enter (long-press: + Enter)',
-                        () => _submit(),
-                        filled: true,
-                        busy: _sending,
-                      ),
+                  GestureDetector(
+                    onLongPress: () {
+                      HapticFeedback.mediumImpact();
+                      _submit(enter: false);
+                    },
+                    child: _roundIcon(
+                      theme,
+                      Icons.send,
+                      'Send + Enter (long-press: no Enter)',
+                      () => _submit(),
+                      filled: true,
+                      busy: _sending,
                     ),
+                  ),
                 ],
               ),
             ),
@@ -435,19 +383,6 @@ class _InputBarState extends State<InputBar> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
         children: [
-          _keyButton(
-            theme,
-            label: _direct ? 'Direct' : 'Compose',
-            active: _direct,
-            onTap: _toggleDirect,
-            icon: _direct ? Icons.keyboard : Icons.edit_note,
-          ),
-          _keyButton(
-            theme,
-            label: _autoEnter ? 'Auto ↵' : 'No ↵',
-            active: _autoEnter,
-            onTap: () => setState(() => _autoEnter = !_autoEnter),
-          ),
           for (final k in _keys)
             _keyButton(
               theme,

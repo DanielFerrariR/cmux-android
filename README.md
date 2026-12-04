@@ -14,11 +14,10 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
   - **Other terminals** show cmux's own render grid (exact colors, bold/italic/underline, cursor, scrollback) re-wrapped to the phone: paragraphs are re-joined and wrapped at word boundaries, and rule lines are cut to fit. Pinch to change the font size.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
 - **Typing on a phone keyboard.**
-  - A compose box sends a message plus Enter. Multi-line text is pasted.
+  - A compose box sends a message plus Enter; long-press Send to send it without Enter. Multi-line text is pasted.
   - An extra-keys bar has `Esc`, `Tab`, `⇧Tab`, sticky `Ctrl`/`Alt`, arrows, `^C`, `^D`, `^Z`, `^L`, `^R`, `Home`/`End`, `PgUp`/`PgDn`, `⌫` and `Del`.
   - A `/` palette offers agent slash commands and your own snippets.
   - Quick-reply chips (`1`, `2`, `3`, `y`, `n`, `Esc`, `⇧Tab`) appear when an agent is asking something.
-  - A direct-typing mode is there for vim, htop and similar programs.
 - **Markdown tabs** are rendered natively, and they live-reload.
 - **Browser tabs** show a phone-sized copy of the page, run by the bridge in a hidden headless Chrome on the Mac (needs Google Chrome, Chromium, Edge or Brave installed). It opens the Mac tab's page and follows it when the Mac tab moves; taps, scrolls and typing act on the copy, so the Mac's tab never changes. It's a separate browser: it doesn't share the Mac tab's logins or state, but it runs on the Mac, so localhost pages work. You can also open the page on the phone.
 - **Notifications.** "Claude finished" and "Agent is asking a question" arrive as Android notifications, and tapping one opens that tab. There's no Google push: a small foreground service keeps a stream open over your tailnet.
