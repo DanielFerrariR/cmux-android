@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { PhoneBrowser } from './phone-browser.mjs';
 
 const VERSION = '0.1.0';
 const HOME = os.homedir();
@@ -285,6 +286,18 @@ class SocketPool {
 
 const pool = new SocketPool(4);
 const cmux = (method, params, timeoutMs) => pool.call(method, params, timeoutMs);
+
+const phoneBrowser = new PhoneBrowser({
+  macUrl: async (surfaceId) => (await cmux('browser.url.get', { surface_id: surfaceId }))?.url ?? null,
+  log,
+});
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    phoneBrowser.close();
+    process.exit(0);
+  });
+}
+process.on('exit', () => phoneBrowser.close());
 
 // ---------------------------------------------------------------------------
 // Allowlist
@@ -936,6 +949,43 @@ async function route(req, res) {
         break;
       default:
         throw httpError(404, 'unknown browser action');
+    }
+    return sendJson(res, 200, { ok: true, result });
+  }
+
+  // The phone's own phone-sized copy of a browser tab (see phone-browser.mjs).
+  if (p.startsWith('/phone-browser/') && req.method === 'POST') {
+    const body = await readBody(req);
+    const sid = body.surface_id;
+    if (typeof sid !== 'string' || !sid) throw httpError(400, 'surface_id required');
+    const found = await findSurface(sid);
+    if (!found || found.surface.kind !== 'browser') throw httpError(404, 'browser surface not found');
+    let result;
+    switch (p) {
+      case '/phone-browser/shot':
+        result = await phoneBrowser.shot(sid, {
+          width: num(body.width, 'width'),
+          height: num(body.height, 'height'),
+          dpr: body.dpr,
+        });
+        break;
+      case '/phone-browser/tap':
+        result = await phoneBrowser.tap(sid, num(body.x, 'x'), num(body.y, 'y'));
+        break;
+      case '/phone-browser/scroll':
+        result = await phoneBrowser.scroll(sid, num(body.dx ?? 0, 'dx'), num(body.dy ?? 0, 'dy'));
+        break;
+      case '/phone-browser/type':
+        result = await phoneBrowser.type(sid, body.text);
+        break;
+      case '/phone-browser/key':
+        result = await phoneBrowser.key(sid, body.key);
+        break;
+      case '/phone-browser/nav':
+        result = await phoneBrowser.nav(sid, body.action, body.url);
+        break;
+      default:
+        throw httpError(404, 'unknown phone browser action');
     }
     return sendJson(res, 200, { ok: true, result });
   }

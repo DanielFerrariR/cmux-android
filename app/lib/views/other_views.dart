@@ -206,6 +206,9 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
   String? _title;
   double? _cssWidth;
   String? _error;
+
+  /// The area the page is shown in; the hidden browser renders at this size.
+  Size? _size;
   final _typeCtl = TextEditingController();
 
   @override
@@ -234,9 +237,15 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
   @override
   Future<void> poll() async {
     try {
-      final r = await AppStateScope.read(context).client
-          .browserShot(widget.surface.id);
-      final b64 = r['png_base64'] as String?;
+      final size = _size;
+      if (size == null) return; // laid out on the next frame
+      final r = await AppStateScope.read(context).client.browserShot(
+        widget.surface.id,
+        width: size.width,
+        height: size.height,
+        dpr: MediaQuery.devicePixelRatioOf(context),
+      );
+      final b64 = r['jpeg_base64'] as String?;
       if (!mounted) return;
       setState(() {
         if (b64 != null) _png = base64Decode(b64);
@@ -359,49 +368,63 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
           ),
         ),
         Expanded(
-          child: _png == null
-              ? Center(
-                  child: _error != null
-                      ? Text(_error!, style: TextStyle(color: t.muted))
-                      : CircularProgressIndicator(color: t.accent),
-                )
-              : LayoutBuilder(
-                  builder: (context, c) {
-                    return GestureDetector(
-                      onTapUp: (d) {
-                        final cssW = _cssWidth;
-                        if (cssW == null || cssW == 0) return;
-                        // The image is fit to width: phone px → page CSS px.
-                        final scale = cssW / c.maxWidth;
-                        _act(
-                          () => client.browserTap(
-                            sid,
-                            d.localPosition.dx * scale,
-                            d.localPosition.dy * scale,
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final size = Size(c.maxWidth, c.maxHeight);
+              if (size != _size) {
+                final first = _size == null;
+                _size = size;
+                if (first) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && widget.active) poll();
+                  });
+                }
+              }
+              return _png == null
+                  ? Center(
+                      child: _error != null
+                          ? Text(_error!, style: TextStyle(color: t.muted))
+                          : CircularProgressIndicator(color: t.accent),
+                    )
+                  : Builder(
+                      builder: (context) {
+                        return GestureDetector(
+                          onTapUp: (d) {
+                            final cssW = _cssWidth;
+                            if (cssW == null || cssW == 0) return;
+                            // The image is fit to width: phone px → page CSS px.
+                            final scale = cssW / c.maxWidth;
+                            _act(
+                              () => client.browserTap(
+                                sid,
+                                d.localPosition.dx * scale,
+                                d.localPosition.dy * scale,
+                              ),
+                            );
+                          },
+                          onVerticalDragEnd: (d) {
+                            final cssW = _cssWidth ?? c.maxWidth;
+                            final v = d.primaryVelocity ?? 0;
+                            final dy =
+                                (-v / 3).clamp(-1500.0, 1500.0) *
+                                (cssW / c.maxWidth);
+                            _act(() => client.browserScroll(sid, 0, dy));
+                          },
+                          child: Container(
+                            color: t.bg,
+                            alignment: Alignment.topCenter,
+                            child: Image.memory(
+                              _png!,
+                              gaplessPlayback: true,
+                              fit: BoxFit.fitWidth,
+                              width: c.maxWidth,
+                            ),
                           ),
                         );
                       },
-                      onVerticalDragEnd: (d) {
-                        final cssW = _cssWidth ?? c.maxWidth;
-                        final v = d.primaryVelocity ?? 0;
-                        final dy =
-                            (-v / 3).clamp(-1500.0, 1500.0) *
-                            (cssW / c.maxWidth);
-                        _act(() => client.browserScroll(sid, 0, dy));
-                      },
-                      child: Container(
-                        color: t.bg,
-                        alignment: Alignment.topCenter,
-                        child: Image.memory(
-                          _png!,
-                          gaplessPlayback: true,
-                          fit: BoxFit.fitWidth,
-                          width: c.maxWidth,
-                        ),
-                      ),
                     );
-                  },
-                ),
+            },
+          ),
         ),
         Container(
           color: t.surface,

@@ -20,7 +20,7 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
   - Quick-reply chips (`1`, `2`, `3`, `y`, `n`, `Esc`, `⇧Tab`) appear when an agent is asking something.
   - A direct-typing mode is there for vim, htop and similar programs.
 - **Markdown tabs** are rendered natively, and they live-reload.
-- **Browser tabs** show a live screenshot. You can tap to click, swipe to scroll, type into fields, use back/forward/reload, or open the page on the phone.
+- **Browser tabs** show a phone-sized copy of the page, run by the bridge in a hidden headless Chrome on the Mac (needs Google Chrome, Chromium, Edge or Brave installed). It opens the Mac tab's page and follows it when the Mac tab moves; taps, scrolls and typing act on the copy, so the Mac's tab never changes. It's a separate browser: it doesn't share the Mac tab's logins or state, but it runs on the Mac, so localhost pages work. You can also open the page on the phone.
 - **Notifications.** "Claude finished" and "Agent is asking a question" arrive as Android notifications, and tapping one opens that tab. There's no Google push: a small foreground service keeps a stream open over your tailnet.
 - **Create workspaces and terminals**, and rename or close them.
 
@@ -33,7 +33,7 @@ Android app ──HTTP + SSE, bearer token──▶ cmux-bridge (Node, on the Ma
 
 `bridge/cmux-bridge.mjs` is a small Node server with no dependencies. It exposes an **allowlisted** subset of the cmux socket API:
 - tree and state, terminal replay/input, workspaces and tabs, notifications;
-- browser screenshots plus a few input helpers;
+- frames of the phone-sized browser copy, plus taps, scrolls and typing on it;
 - markdown files that are already open in a tab;
 - the transcript of the Claude Code session cmux reports in a terminal (only files under `~/.claude/projects`).
 
@@ -111,7 +111,7 @@ EOF
 ## Notes and limits
 
 - **One Mac at a time.**
-- **Browser tabs are screenshot-based** (about one frame a second), not a video stream.
+- **Browser tabs are frame-based** (about one frame a second), not a video stream, and show a separate copy of the page, not the Mac's tab itself.
 - **Tabs that are neither terminals, markdown nor browsers** (diff, file preview…) show a snapshot of the cmux window.
 - **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay`). A cmux update could change them.
 

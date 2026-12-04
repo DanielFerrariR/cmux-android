@@ -271,37 +271,47 @@ class BridgeClient {
     return (r as Map).cast<String, dynamic>();
   }
 
-  Future<Map<String, dynamic>> browserShot(String surfaceId) async {
-    final r = await _post('/browser/shot', {
+  // Browser tabs are shown from the bridge's hidden phone-sized copy of the
+  // page (bridge/phone-browser.mjs), so the Mac's own tab never changes.
+
+  /// A frame of the copy at [width]×[height] logical pixels.
+  Future<Map<String, dynamic>> browserShot(
+    String surfaceId, {
+    required double width,
+    required double height,
+    required double dpr,
+  }) async {
+    final r = await _post('/phone-browser/shot', {
       'surface_id': surfaceId,
-    }, timeout: const Duration(seconds: 20));
+      'width': width,
+      'height': height,
+      'dpr': dpr,
+    }, timeout: const Duration(seconds: 25));
     return (r as Map).cast<String, dynamic>();
   }
 
   Future<dynamic> browserTap(String surfaceId, double x, double y) =>
-      _post('/browser/tap', {'surface_id': surfaceId, 'x': x, 'y': y});
+      _post('/phone-browser/tap', {'surface_id': surfaceId, 'x': x, 'y': y});
 
   Future<dynamic> browserScroll(String surfaceId, double dx, double dy) =>
-      _post('/browser/scroll', {'surface_id': surfaceId, 'dx': dx, 'dy': dy});
+      _post('/phone-browser/scroll', {
+        'surface_id': surfaceId,
+        'dx': dx,
+        'dy': dy,
+      });
 
   Future<dynamic> browserType(String surfaceId, String text) =>
-      _post('/browser/type', {'surface_id': surfaceId, 'text': text});
+      _post('/phone-browser/type', {'surface_id': surfaceId, 'text': text});
 
   Future<dynamic> browserPress(String surfaceId, String key) =>
-      rpc('browser.press', {'surface_id': surfaceId, 'key': key});
+      _post('/phone-browser/key', {'surface_id': surfaceId, 'key': key});
 
-  Future<dynamic> browserNav(String surfaceId, String action, {String? url}) {
-    switch (action) {
-      case 'back':
-        return rpc('browser.back', {'surface_id': surfaceId});
-      case 'forward':
-        return rpc('browser.forward', {'surface_id': surfaceId});
-      case 'reload':
-        return rpc('browser.reload', {'surface_id': surfaceId});
-      default:
-        return rpc('browser.navigate', {'surface_id': surfaceId, 'url': url});
-    }
-  }
+  Future<dynamic> browserNav(String surfaceId, String action, {String? url}) =>
+      _post('/phone-browser/nav', {
+        'surface_id': surfaceId,
+        'action': action,
+        'url': ?url,
+      });
 
   Future<String?> windowShot() async {
     final r = await _post(
