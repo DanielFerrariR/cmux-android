@@ -441,33 +441,6 @@ Future<void> showTabActions(
             title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(s.kind),
           ),
-          if (s.isTerminal) ...[
-            SwitchListTile(
-              value: !app.terminalMode(s.id),
-              title: const Text('Chat view'),
-              subtitle: const Text(
-                'Show a Claude Code session as a conversation laid out for '
-                'the phone. Off shows the terminal, re-wrapped.',
-              ),
-              onChanged: (v) {
-                app.setTerminalMode(s.id, !v);
-                Navigator.pop(c);
-              },
-            ),
-            SwitchListTile(
-              value: app.resizeToPhone(s.id),
-              title: const Text('Resize Mac terminal to phone'),
-              subtitle: const Text(
-                'For vim, htop or menus. Narrows it on the Mac while you '
-                'view it here.',
-              ),
-              onChanged: (v) {
-                app.setResizeToPhone(s.id, v);
-                if (v) app.setTerminalMode(s.id, true);
-                Navigator.pop(c);
-              },
-            ),
-          ],
           ListTile(
             leading: const Icon(Icons.edit),
             title: const Text('Rename tab'),

@@ -127,42 +127,18 @@ class BridgeClient {
 
   // Terminal -----------------------------------------------------------------
 
+  /// The terminal's screen and scrollback. Read-only: it never joins as a
+  /// viewer, so the Mac terminal keeps its size.
   Future<Map<String, dynamic>> replay(
     String surfaceId, {
-    String? clientId,
-    int? columns,
-    int? rows,
-    String? deviceName,
     int scrollback = 300,
   }) async {
-    final params = <String, dynamic>{
+    final r = await rpc('terminal.replay', {
       'surface_id': surfaceId,
       'anchor': 'screen',
       'max_scrollback_rows': scrollback,
-    };
-    if (clientId != null && columns != null && rows != null) {
-      params['client_id'] = clientId;
-      params['viewport_columns'] = columns;
-      params['viewport_rows'] = rows;
-      params['device_kind'] =
-          'iphone'; // closest handheld kind cmux knows about
-      params['device_name'] = deviceName ?? 'Android';
-      params['device_id'] = clientId;
-    }
-    final r = await rpc('terminal.replay', params);
+    });
     return (r as Map).cast<String, dynamic>();
-  }
-
-  Future<void> releaseViewport(String surfaceId, String clientId) async {
-    try {
-      await rpc('terminal.participant.disconnect', {
-        'surface_id': surfaceId,
-        'participant_id': 'mobile:$clientId',
-        'client_id': clientId,
-      });
-    } catch (_) {
-      // Best effort: cmux also expires stale viewport reports on its own.
-    }
   }
 
   Future<void> sendText(String surfaceId, String text) =>

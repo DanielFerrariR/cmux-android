@@ -41,9 +41,6 @@ class _TerminalTabState extends State<TerminalTab> {
   bool _inflight = false;
   double _fontSize = 12;
   double _baseFontSize = 12;
-  Size? _viewSize;
-  String? _clientId; // non-null while we hold a phone viewport on the Mac
-  int _transitionErrors = 0;
   Map<String, dynamic>? _inputState;
   int _inputStateTick = 0;
   List<TranscriptMessage>? _messages;
@@ -95,57 +92,16 @@ class _TerminalTabState extends State<TerminalTab> {
     } else {
       _timer?.cancel();
       _timer = null;
-      _releaseViewport();
     }
-  }
-
-  void _releaseViewport() {
-    final id = _clientId;
-    if (id == null) return;
-    _clientId = null;
-    _app.client.releaseViewport(widget.surface.id, id);
-  }
-
-  ({int cols, int rows})? _phoneViewport() {
-    final size = _viewSize;
-    if (size == null) return null;
-    final m = measureCell(_fontSize);
-    final cols = max(20, (size.width / m.width).floor());
-    final rows = max(8, (size.height / m.height).floor());
-    return (cols: cols, rows: rows);
   }
 
   Future<void> _tick() async {
-    if (_inflight || !mounted || !widget.active || !_app.isForeground) {
-      if (!_app.isForeground) _releaseViewport();
-      return;
-    }
+    if (_inflight || !mounted || !widget.active || !_app.isForeground) return;
     _inflight = true;
     try {
-      Map<String, dynamic> result;
-      final vp = _app.resizeToPhone(widget.surface.id)
-          ? _phoneViewport()
-          : null;
-      if (vp != null) {
-        _clientId ??=
-            'android-${_app.deviceTag}-${Random().nextInt(1 << 32).toRadixString(16)}';
-        result = await _app.client.replay(
-          widget.surface.id,
-          clientId: _clientId,
-          columns: vp.cols,
-          rows: vp.rows,
-          deviceName: 'Android phone',
-        );
-      } else {
-        _releaseViewport();
-        result = await _app.client.replay(widget.surface.id);
-      }
-      _transitionErrors = 0;
-      if (!mounted || !widget.active || _disposed) {
-        // Became inactive while the request was in flight: give the size back.
-        _releaseViewport();
-        return;
-      }
+      // Read-only: the Mac terminal keeps its size; the phone re-wraps.
+      final result = await _app.client.replay(widget.surface.id);
+      if (!mounted || !widget.active || _disposed) return;
       final grid = RenderGrid.fromReplay(result);
       if (grid != null) {
         if (grid.theme != null) _app.theme.update(grid.theme!);
@@ -164,20 +120,7 @@ class _TerminalTabState extends State<TerminalTab> {
         _refreshTranscript();
       }
     } on BridgeException catch (e) {
-      if (e.code == 'detached') {
-        // Our viewport was dropped (e.g. the Mac took the size back): rejoin
-        // with a fresh client id on the next tick.
-        _clientId = null;
-      } else if (e.code == 'viewport_transition') {
-        // cmux is still resizing for us; keep the last frame. If it never
-        // settles, start over with a fresh client id.
-        if (++_transitionErrors > 12) {
-          _clientId = null;
-          _transitionErrors = 0;
-        }
-      } else if (mounted) {
-        setState(() => _error = e.message);
-      }
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -252,7 +195,6 @@ class _TerminalTabState extends State<TerminalTab> {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
-    _releaseViewport();
     super.dispose();
   }
 
@@ -264,16 +206,10 @@ class _TerminalTabState extends State<TerminalTab> {
     final app = AppStateScope.of(context);
     final agent = app.selectedWorkspace?.agentFor(widget.surface.id);
     final bg = _grid?.background ?? theme.bg;
-    final showChat =
-        _hasTranscript &&
-        _messages != null &&
-        !app.terminalMode(widget.surface.id);
+    final showChat = _hasTranscript && _messages != null;
     // An agent tab whose conversation we haven't checked yet: wait for it
     // instead of showing the raw terminal for a moment.
-    final waitForChat =
-        agent != null &&
-        !_transcriptKnown &&
-        !app.terminalMode(widget.surface.id);
+    final waitForChat = agent != null && !_transcriptKnown;
 
     return Column(
       children: [
@@ -286,9 +222,6 @@ class _TerminalTabState extends State<TerminalTab> {
                   constraints.maxWidth - 8,
                   constraints.maxHeight - 4,
                 );
-                if (_viewSize != size) {
-                  _viewSize = size;
-                }
                 if (showChat) return _buildChat(theme, size);
                 if (waitForChat) {
                   return Center(
@@ -427,47 +360,22 @@ class _TerminalTabState extends State<TerminalTab> {
             : Icon(Icons.cloud_off, color: theme.muted),
       );
     }
-    if (!_app.resizeToPhone(widget.surface.id)) {
-      // Default: keep the Mac terminal as it is and re-wrap for the phone.
-      final cell = measureCell(_fontSize);
-      final rows = rewrapRows(
-        gridRunRows(grid, theme.terminal, _fontSize),
-        sourceCols: grid.columns,
-        cols: _phoneCols(size),
-      );
-      return ListView.builder(
-        reverse: true,
-        padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-        itemCount: rows.length,
-        itemExtent: cell.height,
-        itemBuilder: (context, i) =>
-            TerminalRow(runs: rows[rows.length - 1 - i], cell: cell),
-      );
-    }
-    // Resized to the phone. A frame can still be Mac-wide while cmux resizes:
-    // shrink it to the width instead of cutting it off.
-    final fontSize = min(_fontSize, _fontForWidth(size.width, grid.columns));
-    final cell = measureCell(fontSize);
-    final rows = _buildRows(grid, theme, fontSize);
+    // The Mac terminal keeps its size; re-wrap its text for the phone.
+    final cell = measureCell(_fontSize);
+    final rows = rewrapRows(
+      gridRunRows(grid, theme.terminal, _fontSize),
+      sourceCols: grid.columns,
+      cols: _phoneCols(size),
+    );
     return ListView.builder(
       reverse: true, // anchored to the bottom like a terminal
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
       itemCount: rows.length,
       itemExtent: cell.height,
-      itemBuilder: (context, i) => rows[rows.length - 1 - i],
+      itemBuilder: (context, i) =>
+          TerminalRow(runs: rows[rows.length - 1 - i], cell: cell),
     );
   }
-
-  double _fontForWidth(double width, int columns) {
-    final perPoint = measureCell(10).width / 10;
-    return (width / (columns * perPoint)).clamp(3.0, 16.0);
-  }
-
-  List<Widget> _buildRows(
-    RenderGrid grid,
-    ThemeController theme,
-    double fontSize,
-  ) => buildTerminalRows(grid, theme.terminal, fontSize);
 }
 
 /// Width and height of one terminal cell at [fontSize] in the bundled mono font.

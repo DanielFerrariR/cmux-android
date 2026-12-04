@@ -7,12 +7,11 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 
 ## What it does
 
-- **Sidebar like cmux's.** Workspace cards show the title, color, agent status ("Claude · Running", "Needs input"), git branch with a dirty marker, PR, ports and the latest message. They also show unread badges, the attention highlight, and which workspace is active on the Mac.
+- **Sidebar like cmux's.** Workspace cards show the title, color, agent status ("Claude · Running", "Needs input"), git branch with a dirty marker, PR, ports and the latest message. They also show unread badges and a small monitor icon on the workspace open on the Mac. Groups show as folders with their workspaces indented under them. Like cmux, only the selected workspace is filled.
 - **Tabs, one at a time.** Every tab of a workspace sits in one horizontally scrollable strip, whatever the split layout on the Mac. The selected tab is shown full screen, and you swipe between tabs.
 - **Laid out for the phone, without touching the Mac.** Your Mac terminals keep their size and formatting:
-  - **Claude Code tabs** show the conversation as a native chat built from the session transcript. Markdown is laid out for the phone's width, tables are stacked like Claude does on a narrow terminal, and tool calls are compact one-liners. When Claude asks something (a permission or a menu), the live prompt appears above the keyboard with quick-reply chips.
+  - **Claude Code tabs** show the conversation as a native chat built from the session transcript. Markdown is laid out for the phone's width, tables are stacked like Claude does on a narrow terminal, and tool calls are compact one-liners. Under the conversation, the live part of Claude's screen (spinner, tips, context left, mode line) is shown; when Claude asks something (a permission or a menu), the live prompt appears there with quick-reply chips.
   - **Other terminals** show cmux's own render grid (exact colors, bold/italic/underline, cursor, scrollback) re-wrapped to the phone: paragraphs are re-joined and wrapped at word boundaries, and rule lines are cut to fit. Pinch to change the font size.
-  - **For vim, htop or menus**, turn on "Resize Mac terminal to phone" in the tab menu (long-press the tab). cmux then reflows that terminal to the phone while you view it, and gives the Mac its size back when you leave.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
 - **Typing on a phone keyboard.**
   - A compose box sends a message plus Enter. Multi-line text is pasted.
@@ -114,7 +113,7 @@ EOF
 - **One Mac at a time.**
 - **Browser tabs are screenshot-based** (about one frame a second), not a video stream.
 - **Tabs that are neither terminals, markdown nor browsers** (diff, file preview…) show a snapshot of the cmux window.
-- **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay` with viewport reports). A cmux update could change them.
+- **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay`). A cmux update could change them.
 
 ## License
 
