@@ -157,16 +157,28 @@ class BridgeClient {
 
   // Structure ----------------------------------------------------------------
 
-  Future<dynamic> createWorkspace({String? cwd}) => rpc('workspace.create', {
+  /// [after] places it right after that workspace, inside [groupId] when
+  /// it's in a group, like cmux's "after current" placement.
+  Future<dynamic> createWorkspace({
+    String? cwd,
+    String? after,
+    String? groupId,
+  }) => rpc('workspace.create', {
     if (cwd != null && cwd.isNotEmpty) 'cwd': cwd,
+    if (groupId != null) ...{
+      'group_id': groupId,
+      'group_placement': 'afterCurrent',
+      'group_reference_workspace_id': ?after,
+    },
     'focus': false,
   });
 
   Future<dynamic> renameWorkspace(String workspaceId, String title) =>
       rpc('workspace.rename', {'workspace_id': workspaceId, 'title': title});
 
+  /// Like [closeSurface], forced: the phone has already asked.
   Future<dynamic> closeWorkspace(String workspaceId) =>
-      rpc('workspace.close', {'workspace_id': workspaceId});
+      rpc('workspace.close', {'workspace_id': workspaceId, 'force': true});
 
   Future<dynamic> selectWorkspaceOnMac(String workspaceId) =>
       rpc('workspace.select', {'workspace_id': workspaceId});

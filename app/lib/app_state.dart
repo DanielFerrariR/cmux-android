@@ -97,7 +97,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<void> refresh() async {
+  /// [force] waits for a refresh already under way and then runs another, so
+  /// the caller sees state fetched after its own change.
+  Future<void> refresh({bool force = false}) async {
+    while (force && _refreshing) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
     if (_refreshing) return;
     _refreshing = true;
     try {

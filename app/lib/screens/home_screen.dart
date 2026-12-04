@@ -664,11 +664,19 @@ class _Sidebar extends StatelessWidget {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
+      final current = app.selectedWorkspace;
       final r = await app.client.createWorkspace(
-        cwd: app.selectedWorkspace?.cwd,
+        cwd: current?.cwd,
+        after: current?.id,
+        groupId: current?.groupId,
       );
-      await app.refresh();
       final id = (r is Map) ? (r['workspace_id'] ?? r['id']) as String? : null;
+      // The new workspace can take a moment to show up in the list.
+      for (var i = 0; i < 10; i++) {
+        await app.refresh(force: true);
+        if (id == null || app.state?.workspace(id) != null) break;
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
       if (id != null) app.selectWorkspace(id);
       if (nav.mounted) nav.pop();
     } catch (e) {
@@ -1040,7 +1048,7 @@ class _WorkspaceCard extends StatelessWidget {
           final ok = await confirm(
             context,
             'Close "${ws.title}"?',
-            'This closes the workspace and its terminals on the Mac.',
+            'This closes the workspace and its tabs on the Mac too, ending anything running in them.',
           );
           if (ok) await app.client.closeWorkspace(ws.id);
           break;
