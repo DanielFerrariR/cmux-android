@@ -325,7 +325,6 @@ class _TabStripState extends State<_TabStrip> {
     final key = _keys.putIfAbsent(s.id, () => GlobalKey());
     final agent = ws.agentFor(s.id);
     final unread = app.state?.unreadForSurface(s.id) ?? 0;
-    final attention = unread > 0 || (agent?.needsInput ?? false);
     final focusedOnMac = s.isFocused && ws.isSelectedOnMac;
     return Padding(
       key: key,
@@ -340,11 +339,10 @@ class _TabStripState extends State<_TabStrip> {
           decoration: BoxDecoration(
             color: selected ? t.surfaceHigh : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
+            // No attention ring, like cmux: the status icon and unread
+            // badge on the tab say what needs you.
             border: Border.all(
-              color: attention
-                  ? t.flash
-                  : (selected ? t.divider : Colors.transparent),
-              width: attention ? 1.5 : 1,
+              color: selected ? t.divider : Colors.transparent,
             ),
           ),
           child: Row(
