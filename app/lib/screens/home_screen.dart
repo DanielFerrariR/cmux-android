@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../views/other_views.dart';
 import '../views/terminal_view.dart';
 import 'settings_screen.dart';
+import 'sidebar_order.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -561,8 +562,17 @@ Future<bool> confirm(BuildContext context, String title, String body) async {
 // Sidebar: cmux-style workspace cards
 // -----------------------------------------------------------------------------
 
-class _Sidebar extends StatelessWidget {
+class _Sidebar extends StatefulWidget {
   const _Sidebar();
+
+  @override
+  State<_Sidebar> createState() => _SidebarState();
+}
+
+class _SidebarState extends State<_Sidebar> {
+  /// Reorder mode: rows get drag handles (long-press keeps its menus).
+  bool _reorder = false;
+  bool _busy = false;
 
   @override
   Widget build(BuildContext context) {
@@ -597,6 +607,15 @@ class _Sidebar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: t.muted),
                     ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _reorder ? Icons.check : Icons.swap_vert,
+                      size: 20,
+                      color: _reorder ? t.accent : null,
+                    ),
+                    tooltip: _reorder ? 'Done' : 'Reorder',
+                    onPressed: () => setState(() => _reorder = !_reorder),
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings_outlined, size: 20),
@@ -650,18 +669,78 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
+            if (_busy) LinearProgressIndicator(minHeight: 2, color: t.accent),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: app.refresh,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-                  children: _sidebarItems(app, workspaces),
-                ),
-              ),
+              child: _reorder && app.state != null
+                  ? _reorderList(app, t)
+                  : RefreshIndicator(
+                      onRefresh: app.refresh,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                        children: _sidebarItems(app, workspaces),
+                      ),
+                    ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// The sidebar with a drag handle on each row. Drop a workspace under a
+  /// group's header or between its members to put it in the group, outside
+  /// to take it out; drag a header to move the whole group.
+  Widget _reorderList(AppState app, ThemeController t) {
+    final s = app.state!;
+    final rows = sidebarRows(s, app.groupCollapsed);
+    return ReorderableListView.builder(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+      buildDefaultDragHandles: false,
+      itemCount: rows.length,
+      // [to] is already the index in the list without the dragged row.
+      onReorderItem: (from, to) async {
+        if (_busy || to == from) return;
+        final want = dropResult(s, app.groupCollapsed, from, to);
+        final messenger = ScaffoldMessenger.of(context);
+        setState(() => _busy = true);
+        try {
+          await applyOrder(app, want);
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text('$e')));
+          await app.refresh(force: true);
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+      },
+      itemBuilder: (context, i) {
+        final r = rows[i];
+        final Widget body;
+        final String key;
+        if (r.isHeader) {
+          body = _GroupHeader(group: r.header!);
+          key = 'g:${r.header!.id}';
+        } else {
+          final ws = s.workspace(r.workspace)!;
+          body = Padding(
+            padding: EdgeInsets.only(left: r.group != null ? 16 : 0),
+            child: _WorkspaceCard(ws: ws),
+          );
+          key = 'w:${ws.id}';
+        }
+        return Row(
+          key: ValueKey(key),
+          children: [
+            Expanded(child: IgnorePointer(child: body)),
+            ReorderableDragStartListener(
+              index: i,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Icon(Icons.drag_handle, color: t.muted),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

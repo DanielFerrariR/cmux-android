@@ -219,6 +219,24 @@ class BridgeClient {
     'focus': false,
   });
 
+  /// Moves a workspace before or after another one. cmux keeps group
+  /// members inside their group.
+  Future<dynamic> reorderWorkspace(
+    String id, {
+    String? before,
+    String? after,
+  }) => rpc('workspace.reorder', {
+    'workspace_id': id,
+    'before_workspace_id': ?before,
+    'after_workspace_id': ?after,
+  });
+
+  /// Moves a whole group before or after another group.
+  Future<dynamic> moveGroup(String id, {String? before, String? after}) => rpc(
+    'workspace.group.move',
+    {'group_id': id, 'before_group_id': ?before, 'after_group_id': ?after},
+  );
+
   /// Opens [url] in a new browser tab; returns its surface id.
   Future<String?> newBrowser(String workspaceId, String url) async {
     final r = await rpc('surface.create', {

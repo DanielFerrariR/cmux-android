@@ -331,6 +331,8 @@ const ALLOWED_METHODS = new Set([
   'workspace.group.remove',
   'workspace.group.rename',
   'workspace.group.ungroup',
+  'workspace.group.move',
+  'workspace.reorder',
   'surface.list',
   'surface.create',
   'surface.close',
