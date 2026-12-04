@@ -777,6 +777,71 @@ function authorized(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// Sidebar status entries ("claude-code · Reading …", "Running", "Idle") only
+// come from the socket's text command `list_status`, which answers in lines:
+// `key=value icon=… color=… priority=…`, or "No status entries".
+function listStatus(workspaceId) {
+  return new Promise((resolve) => {
+    const s = net.createConnection(SOCKET_PATH);
+    const password = resolveSocketPassword();
+    let buf = '';
+    let sent = false;
+    let idle = null;
+    const finish = () => {
+      s.destroy();
+      resolve(parseStatusLines(buf));
+    };
+    const send = () => {
+      sent = true;
+      buf = '';
+      s.write(`list_status --tab=${workspaceId}\n`);
+    };
+    s.setEncoding('utf8');
+    s.on('error', () => resolve([]));
+    s.on('connect', () => (password ? s.write(`auth ${password}\n`) : send()));
+    s.on('data', (chunk) => {
+      if (!sent) {
+        if (chunk.includes('\n')) send();
+        return;
+      }
+      buf += chunk;
+      clearTimeout(idle);
+      idle = setTimeout(finish, 60);
+    });
+    setTimeout(finish, 3000).unref();
+  });
+}
+
+const STATUS_ATTRS = /\s(icon|color|priority|work|url|format)=(\S+)/g;
+
+function parseStatusLines(text) {
+  const out = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    const eq = line.indexOf('=');
+    if (eq <= 0 || line.startsWith('ERROR') || line.startsWith('No status')) continue;
+    const key = line.slice(0, eq);
+    let rest = line.slice(eq + 1);
+    const attrs = {};
+    // Attributes trail the value; peel them off from the end.
+    let m;
+    const found = [...rest.matchAll(STATUS_ATTRS)];
+    if (found.length) {
+      const first = found[0].index;
+      for (m of found) attrs[m[1]] = m[2];
+      rest = rest.slice(0, first);
+    }
+    out.push({
+      key,
+      value: rest.trim(),
+      icon: attrs.icon ?? null,
+      color: attrs.color ?? null,
+      priority: attrs.priority ? Number(attrs.priority) : 0,
+    });
+  }
+  return out.sort((a, b) => b.priority - a.priority);
+}
+
 async function route(req, res) {
   const url = new URL(req.url, 'http://bridge');
   const p = url.pathname;
@@ -810,11 +875,16 @@ async function route(req, res) {
       cmux('notification.list', {}).catch(() => ({ notifications: [] })),
     ]);
     if (!theme) await refreshThemeFromAnyTerminal();
+    const ids = (workspaces?.workspaces || []).map((w) => w.id).filter(Boolean);
+    const statuses = Object.fromEntries(
+      await Promise.all(ids.map(async (id) => [id, await listStatus(id)])),
+    );
     return sendJson(res, 200, {
       ok: true,
       result: {
         workspaces,
         sidebar,
+        statuses,
         notifications: notifications.notifications || [],
         theme: theme?.theme ?? null,
         appearance: readAppearance(),

@@ -12,6 +12,9 @@ const kMonoFont = 'JetBrainsMono';
 /// Symbols JetBrains Mono lacks (Claude Code's ⏵ ⏺ ⎿ ✻ …). On the Mac,
 /// macOS fills these in from its system fonts; the phone bundles Noto's
 /// symbol fonts (trimmed to the symbol blocks) to do the same.
+/// Claude's orange, used for the Claude mark on agent tabs as cmux does.
+const kClaudeOrange = Color(0xFFD97757);
+
 const kMonoFallback = ['NotoSansSymbols2', 'NotoSansSymbols'];
 
 /// Holds the live cmux theme and turns it into the app's ThemeData.

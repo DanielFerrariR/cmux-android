@@ -170,6 +170,7 @@ class WorkspaceInfo {
     this.latestNotification,
     this.latestSubmitted,
     this.order = 0,
+    this.statusEntries = const [],
   });
 
   final String id;
@@ -191,6 +192,9 @@ class WorkspaceInfo {
   final String? latestNotification;
   final String? latestSubmitted;
   final int order;
+
+  /// cmux's sidebar status lines ("claude-code · Reading …", "Running").
+  final List<StatusEntry> statusEntries;
 
   TerminalAgentInfo? agentFor(String surfaceId) {
     for (final t in terminals) {
@@ -214,8 +218,9 @@ class WorkspaceInfo {
 
   static WorkspaceInfo fromJson(
     Map<String, dynamic> j,
-    Map<String, dynamic>? sidebar,
-  ) {
+    Map<String, dynamic>? sidebar, {
+    Object? statuses,
+  }) {
     final sb = sidebar ?? const <String, dynamic>{};
     return WorkspaceInfo(
       id: j['id'] as String? ?? '',
@@ -254,8 +259,33 @@ class WorkspaceInfo {
           _str(sb['latest_submitted_message']) ??
           _str(sb['latest_conversation_message']),
       order: _int(sb['index'], 1 << 20),
+      statusEntries: _maps(statuses)
+          .map(StatusEntry.fromJson)
+          .where((e) => e.value.isNotEmpty)
+          .toList(),
     );
   }
+}
+
+/// One line of cmux's sidebar status, with its SF Symbol name and color.
+class StatusEntry {
+  const StatusEntry({
+    required this.key,
+    required this.value,
+    this.icon,
+    this.color,
+  });
+  final String key;
+  final String value;
+  final String? icon;
+  final Color? color;
+
+  factory StatusEntry.fromJson(Map<String, dynamic> j) => StatusEntry(
+    key: _str(j['key']) ?? '',
+    value: _str(j['value']) ?? '',
+    icon: _str(j['icon']),
+    color: parseHexColor(j['color']),
+  );
 }
 
 String _titleCase(String s) =>
@@ -399,7 +429,13 @@ class CmuxState {
       if (id is String) sidebarById[id] = s;
     }
     final workspaces = wsList
-        .map((w) => WorkspaceInfo.fromJson(w, sidebarById[w['id']]))
+        .map(
+          (w) => WorkspaceInfo.fromJson(
+            w,
+            sidebarById[w['id']],
+            statuses: (j['statuses'] as Map?)?[w['id']],
+          ),
+        )
         .toList();
     final indexed = workspaces.asMap().entries.toList()
       ..sort((a, b) {

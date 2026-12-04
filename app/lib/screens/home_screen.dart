@@ -104,7 +104,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          _ConnectionDot(ok: app.connected),
+          // Only shown when something is wrong, like cmux has no dot.
+          if (!app.connected) _ConnectionDot(ok: app.connected),
           if (ws != null && app.selectedSurface != null)
             _TabMenu(workspace: ws, surface: app.selectedSurface!),
         ],
@@ -233,6 +234,24 @@ class _EmptyState extends StatelessWidget {
 // Tab strip: every surface of the workspace, flat, horizontally scrollable.
 // -----------------------------------------------------------------------------
 
+/// cmux status icons are SF Symbol names; these are the Material look-alikes.
+IconData sfSymbolIcon(String? name) {
+  final n = name ?? '';
+  if (n.startsWith('bolt')) return Icons.bolt;
+  if (n.startsWith('pause')) return Icons.pause_circle_filled;
+  if (n.startsWith('hourglass')) return Icons.hourglass_bottom;
+  if (n.startsWith('hand')) return Icons.front_hand;
+  if (n.startsWith('checkmark')) return Icons.check_circle;
+  if (n.startsWith('exclamationmark') || n.startsWith('xmark')) {
+    return Icons.error;
+  }
+  if (n.startsWith('bell')) return Icons.notifications;
+  if (n.startsWith('questionmark')) return Icons.help;
+  if (n.startsWith('play')) return Icons.play_circle_filled;
+  if (n.startsWith('stop')) return Icons.stop_circle;
+  return Icons.circle;
+}
+
 IconData surfaceIcon(String kind) {
   switch (kind) {
     case 'terminal':
@@ -325,7 +344,6 @@ class _TabStripState extends State<_TabStrip> {
     final key = _keys.putIfAbsent(s.id, () => GlobalKey());
     final agent = ws.agentFor(s.id);
     final unread = app.state?.unreadForSurface(s.id) ?? 0;
-    final focusedOnMac = s.isFocused && ws.isSelectedOnMac;
     return Padding(
       key: key,
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
@@ -348,11 +366,25 @@ class _TabStripState extends State<_TabStrip> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                surfaceIcon(s.kind),
-                size: 14,
-                color: selected ? t.fg : t.muted,
-              ),
+              // Like cmux: a Claude tab shows Claude's mark instead of the
+              // terminal icon, and nothing else sits beside the title.
+              if (agent?.agentSource?.toLowerCase().contains('claude') ?? false)
+                Text(
+                  '✻',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1,
+                    color: kClaudeOrange,
+                    fontFamily: kMonoFont,
+                    fontFamilyFallback: kMonoFallback,
+                  ),
+                )
+              else
+                Icon(
+                  surfaceIcon(s.kind),
+                  size: 14,
+                  color: selected ? t.fg : t.muted,
+                ),
               const SizedBox(width: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 160),
@@ -367,21 +399,6 @@ class _TabStripState extends State<_TabStrip> {
                   ),
                 ),
               ),
-              if (agent?.agentState != null) ...[
-                const SizedBox(width: 6),
-                _AgentDot(agent: agent!),
-              ],
-              if (focusedOnMac) ...[
-                const SizedBox(width: 5),
-                Tooltip(
-                  message: 'Focused on the Mac',
-                  child: Icon(
-                    Icons.desktop_mac_outlined,
-                    size: 12,
-                    color: t.muted,
-                  ),
-                ),
-              ],
               if (unread > 0) ...[
                 const SizedBox(width: 5),
                 Container(
@@ -396,29 +413,6 @@ class _TabStripState extends State<_TabStrip> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _AgentDot extends StatelessWidget {
-  const _AgentDot({required this.agent});
-  final TerminalAgentInfo agent;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = CmuxTheme.of(context);
-    final color = agent.needsInput
-        ? t.warning
-        : (agent.isRunning ? t.attention : t.muted);
-    return Tooltip(
-      message: '${agent.agentSource ?? 'agent'}: ${agent.agentState}',
-      child: Icon(
-        agent.needsInput
-            ? Icons.front_hand
-            : (agent.isRunning ? Icons.bolt : Icons.check_circle_outline),
-        size: 13,
-        color: color,
       ),
     );
   }
@@ -837,7 +831,6 @@ class _WorkspaceCard extends StatelessWidget {
     final mutedColor = onFill?.withValues(alpha: 0.72) ?? t.muted;
     final status = ws.agentStatus;
     final branch = ws.gitBranches.isNotEmpty ? ws.gitBranches.first : null;
-    final preview = ws.latestNotification ?? ws.preview ?? ws.latestSubmitted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -931,42 +924,33 @@ class _WorkspaceCard extends StatelessWidget {
                         ),
                         if (ws.description != null)
                           _line(t, ws.description!, mutedColor),
-                        if (status != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  ws.anyNeedsInput
-                                      ? Icons.front_hand
-                                      : Icons.bolt,
-                                  size: 13,
-                                  color:
-                                      onFill ??
-                                      (ws.anyNeedsInput
-                                          ? t.warning
-                                          : t.attention),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    status,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: onFill ?? t.fg,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                        // Like cmux: one line per status entry, then the
+                        // branch, then the folder.
+                        if (ws.statusEntries.isNotEmpty)
+                          for (final e in ws.statusEntries)
+                            _status(
+                              sfSymbolIcon(e.icon),
+                              e.value,
+                              onFill != null
+                                  ? titleColor
+                                  : (e.color ?? mutedColor),
+                              onFill ?? mutedColor,
+                            )
+                        else if (status != null)
+                          _status(
+                            ws.anyNeedsInput ? Icons.front_hand : Icons.bolt,
+                            status,
+                            onFill ??
+                                (ws.anyNeedsInput ? t.warning : t.attention),
+                            onFill ?? mutedColor,
                           ),
+                        if (unread > 0 && ws.latestNotification != null)
+                          _line(t, ws.latestNotification!, mutedColor),
                         if (branch != null ||
                             ws.ports.isNotEmpty ||
                             ws.pullRequests.isNotEmpty)
                           Padding(
-                            padding: const EdgeInsets.only(top: 4),
+                            padding: const EdgeInsets.only(top: 3),
                             child: Wrap(
                               spacing: 8,
                               runSpacing: 2,
@@ -975,21 +959,21 @@ class _WorkspaceCard extends StatelessWidget {
                                   _meta(
                                     t,
                                     mutedColor,
-                                    Icons.call_split,
+                                    null,
                                     '${branch.branch}${branch.dirty ? '*' : ''}',
                                   ),
                                 if (ws.pullRequests.isNotEmpty)
                                   _meta(
                                     t,
                                     mutedColor,
-                                    Icons.merge_type,
+                                    null,
                                     'PR ${_prLabel(ws.pullRequests.first)}',
                                   ),
                                 if (ws.ports.isNotEmpty)
                                   _meta(
                                     t,
                                     mutedColor,
-                                    Icons.lan_outlined,
+                                    null,
                                     ws.ports
                                         .take(3)
                                         .map((p) => ':$p')
@@ -998,9 +982,7 @@ class _WorkspaceCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (preview != null)
-                          _line(t, preview, mutedColor, italic: true),
-                        if (ws.cwd != null && status == null && branch == null)
+                        if (ws.cwd != null)
                           _line(
                             t,
                             ws.cwd!.replaceFirst(RegExp(r'^/Users/[^/]+'), '~'),
@@ -1045,12 +1027,33 @@ class _WorkspaceCard extends StatelessWidget {
     ),
   );
 
-  Widget _meta(ThemeController t, Color color, IconData icon, String text) =>
+  Widget _status(IconData icon, String text, Color iconColor, Color color) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(
+          children: [
+            Icon(icon, size: 12, color: iconColor),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                text.replaceAll('\n', ' '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: color),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _meta(ThemeController t, Color color, IconData? icon, String text) =>
       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 3),
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 3),
+          ],
           Text(
             text,
             style: TextStyle(
