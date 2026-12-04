@@ -278,19 +278,6 @@ class BridgeClient {
     return (r as Map).cast<String, dynamic>();
   }
 
-  /// Renders the page at [width]×[height] CSS pixels inside the Mac pane
-  /// (without resizing the pane), so it lays out for the phone's screen.
-  Future<dynamic> browserViewport(String surfaceId, int width, int height) =>
-      rpc('browser.viewport.set', {
-        'surface_id': surfaceId,
-        'width': width,
-        'height': height,
-      });
-
-  /// Back to the pane's own size.
-  Future<dynamic> browserViewportReset(String surfaceId) =>
-      rpc('browser.viewport.set', {'surface_id': surfaceId, 'reset': true});
-
   Future<dynamic> browserTap(String surfaceId, double x, double y) =>
       _post('/browser/tap', {'surface_id': surfaceId, 'x': x, 'y': y});
 

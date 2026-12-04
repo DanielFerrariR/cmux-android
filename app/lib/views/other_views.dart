@@ -5,10 +5,8 @@ import 'dart:typed_data';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../api/bridge_client.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
@@ -202,21 +200,8 @@ class BrowserTab extends StatefulWidget {
   State<BrowserTab> createState() => _BrowserTabState();
 }
 
-class _BrowserTabState extends State<BrowserTab>
-    with _ActivePolling, WidgetsBindingObserver {
+class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
   Uint8List? _png;
-  late final BridgeClient _client;
-
-  /// "Fit to phone": the Mac renders the page at the phone's size while this
-  /// tab is on screen. Off by default, remembered per tab.
-  bool _fit = false;
-  String get _fitKey => 'browser_fit_${widget.surface.id}';
-
-  /// The viewport set on the Mac (null: the pane's own size), and the one
-  /// the phone's layout wants.
-  Size? _viewport;
-  Size? _wanted;
-  bool _foreground = true;
   String? _url;
   String? _title;
   double? _cssWidth;
@@ -231,69 +216,19 @@ class _BrowserTabState extends State<BrowserTab>
   @override
   void initState() {
     super.initState();
-    _client = AppStateScope.read(context).client;
-    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => syncPolling());
-    SharedPreferences.getInstance().then((p) {
-      if (!mounted) return;
-      setState(() => _fit = p.getBool(_fitKey) ?? false);
-      _syncViewport();
-    });
   }
 
   @override
   void didUpdateWidget(covariant BrowserTab old) {
     super.didUpdateWidget(old);
-    if (old.active != widget.active) {
-      syncPolling();
-      _syncViewport();
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    _syncViewport();
+    if (old.active != widget.active) syncPolling();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    if (_viewport != null) {
-      _client.browserViewportReset(widget.surface.id).catchError((_) => null);
-    }
     _typeCtl.dispose();
     super.dispose();
-  }
-
-  void _toggleFit() {
-    setState(() => _fit = !_fit);
-    SharedPreferences.getInstance().then((p) => p.setBool(_fitKey, _fit));
-    _syncViewport();
-  }
-
-  /// Sets the Mac's viewport to the phone's size while fitting and on
-  /// screen; otherwise back to the pane's own size.
-  Future<void> _syncViewport() async {
-    final want = _fit && widget.active && _foreground ? _wanted : null;
-    if (want == _viewport) return;
-    final sid = widget.surface.id;
-    final before = _viewport;
-    _viewport = want;
-    try {
-      if (want == null) {
-        await _client.browserViewportReset(sid);
-      } else {
-        await _client.browserViewport(
-          sid,
-          want.width.round().clamp(1, 4096),
-          want.height.round().clamp(1, 4096),
-        );
-      }
-    } catch (_) {
-      _viewport = before;
-    }
-    if (mounted && widget.active) poll();
   }
 
   @override
@@ -416,17 +351,6 @@ class _BrowserTabState extends State<BrowserTab>
                 ),
               ),
               IconButton(
-                icon: Icon(
-                  _fit ? Icons.smartphone : Icons.desktop_windows_outlined,
-                  size: 20,
-                  color: _fit ? t.accent : null,
-                ),
-                tooltip: _fit
-                    ? 'Fit to phone: on (the Mac shows it at phone size)'
-                    : 'Fit to phone: off',
-                onPressed: _toggleFit,
-              ),
-              IconButton(
                 icon: const Icon(Icons.open_in_new, size: 20),
                 tooltip: 'Open on phone',
                 onPressed: _openOnPhone,
@@ -443,13 +367,6 @@ class _BrowserTabState extends State<BrowserTab>
                 )
               : LayoutBuilder(
                   builder: (context, c) {
-                    final size = Size(c.maxWidth, c.maxHeight);
-                    if (size != _wanted) {
-                      _wanted = size;
-                      WidgetsBinding.instance.addPostFrameCallback(
-                        (_) => _syncViewport(),
-                      );
-                    }
                     return GestureDetector(
                       onTapUp: (d) {
                         final cssW = _cssWidth;
