@@ -1,0 +1,121 @@
+# Every push to main builds a signed APK and publishes it as a GitHub release,
+# with the commits since the previous release as its changelog.
+#
+# Version: <major.minor from app/pubspec.yaml>.<run number>, e.g. 1.0.12, and
+# the run number is the Android versionCode, so each release installs over
+# the last one.
+#
+# Signing needs these repository secrets (see README, "Releases"); without
+# them the run fails rather than publish an APK that can't update yours:
+#   ANDROID_KEYSTORE_BASE64  the release keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags and history, for the changelog
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Version
+        id: version
+        run: |
+          base=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\)\..*/\1/p' pubspec.yaml)
+          name="$base.${{ github.run_number }}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Release signing secrets are not set (see README, Releases)."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --build-name=${{ steps.version.outputs.name }} \
+            --build-number=${{ steps.version.outputs.code }}
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "$RUNNER_TEMP/cmux-${{ steps.version.outputs.tag }}.apk"
+
+      - name: Changelog
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          range=${prev:+$prev..}HEAD
+          {
+            if [ -n "$prev" ]; then
+              echo "## Changes since $prev"
+            else
+              echo "## Changes"
+            fi
+            echo
+            git log "$range" --no-merges --pretty='- %s (%h)' | head -n 200
+            echo
+            echo "Install \`cmux-${{ steps.version.outputs.tag }}.apk\` on your phone; it updates the app in place."
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "$RUNNER_TEMP/cmux-${{ steps.version.outputs.tag }}.apk" \
+            --target "$GITHUB_SHA" \
+            --title "cmux ${{ steps.version.outputs.name }}" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Clean up signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" android/key.properties

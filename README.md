@@ -107,6 +107,28 @@ keyPassword=…
 EOF
 ```
 
+## Releases
+
+Every push to `main` (except changes to Markdown files only) runs `.github/workflows/release.yml`. It does three things:
+
+1. Analyzes the app and runs the tests.
+2. Builds a signed APK.
+3. Publishes it as a GitHub release, with the commits since the previous release as the changelog.
+
+Versions are `<major.minor from app/pubspec.yaml>.<run number>`, for example `1.0.12`. Each release has a higher Android version code, so it installs over the previous one. To bump the major or minor part, edit `version:` in `app/pubspec.yaml`.
+
+The workflow signs with your own release key, stored as repository secrets. Android only updates an installed app from an APK signed with the same key, so use the keystore you already sign with. From the repo folder, with `key.properties` filled in:
+
+```sh
+get() { sed -n "s/^$1=//p" app/android/key.properties; }
+base64 -i "$(get storeFile)" | gh secret set ANDROID_KEYSTORE_BASE64
+get storePassword | gh secret set ANDROID_KEYSTORE_PASSWORD
+get keyAlias      | gh secret set ANDROID_KEY_ALIAS
+get keyPassword   | gh secret set ANDROID_KEY_PASSWORD
+```
+
+Without these secrets the workflow fails instead of publishing an APK that can't update your installed app.
+
 ## Notes and limits
 
 - **One Mac at a time.**
