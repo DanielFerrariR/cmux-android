@@ -75,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
             isLabelVisible:
                 (app.state?.notifications.where((n) => !n.isRead).length ?? 0) >
                 0,
-            backgroundColor: t.accent,
+            backgroundColor: t.attention,
             smallSize: 8,
             child: const Icon(Icons.menu),
           ),
@@ -180,7 +180,7 @@ class _ConnectionDot extends StatelessWidget {
           : (app.error ?? 'Connecting…'),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Icon(Icons.circle, size: 9, color: ok ? t.green : t.red),
+        child: Icon(Icons.circle, size: 9, color: ok ? t.success : t.danger),
       ),
     );
   }
@@ -342,7 +342,7 @@ class _TabStripState extends State<_TabStrip> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: attention
-                  ? t.accent
+                  ? t.attention
                   : (selected ? t.divider : Colors.transparent),
               width: attention ? 1.5 : 1,
             ),
@@ -390,7 +390,7 @@ class _TabStripState extends State<_TabStrip> {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: t.accent,
+                    color: t.attention,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -411,8 +411,8 @@ class _AgentDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = CmuxTheme.of(context);
     final color = agent.needsInput
-        ? t.yellow
-        : (agent.isRunning ? t.blue : t.muted);
+        ? t.warning
+        : (agent.isRunning ? t.attention : t.muted);
     return Tooltip(
       message: '${agent.agentSource ?? 'agent'}: ${agent.agentState}',
       child: Icon(
@@ -766,7 +766,10 @@ class _WorkspaceCard extends StatelessWidget {
             .length ??
         ws.unreadCount;
     final attention = unread > 0 || ws.anyNeedsInput;
-    final accent = ws.customColor ?? t.accent;
+    // Like cmux: the selected workspace is filled with the theme color.
+    final onFill = selected ? t.onHighlight : null;
+    final titleColor = onFill ?? t.fg;
+    final mutedColor = onFill?.withValues(alpha: 0.72) ?? t.muted;
     final status = ws.agentStatus;
     final branch = ws.gitBranches.isNotEmpty ? ws.gitBranches.first : null;
     final preview = ws.latestNotification ?? ws.preview ?? ws.latestSubmitted;
@@ -775,7 +778,7 @@ class _WorkspaceCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
         color: selected
-            ? t.surfaceHigh
+            ? t.highlight
             : (ws.isSelectedOnMac ? t.surface : Colors.transparent),
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
@@ -790,9 +793,7 @@ class _WorkspaceCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: attention
-                    ? t.accent
-                    : (selected ? t.divider : Colors.transparent),
+                color: attention ? t.attention : Colors.transparent,
                 width: attention ? 1.5 : 1,
               ),
             ),
@@ -804,11 +805,7 @@ class _WorkspaceCard extends StatelessWidget {
                     width: 4,
                     margin: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
-                      color:
-                          ws.customColor ??
-                          (selected || ws.isSelectedOnMac
-                              ? accent
-                              : Colors.transparent),
+                      color: ws.customColor ?? Colors.transparent,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -826,7 +823,7 @@ class _WorkspaceCard extends StatelessWidget {
                                   child: Icon(
                                     Icons.push_pin,
                                     size: 12,
-                                    color: t.muted,
+                                    color: mutedColor,
                                   ),
                                 ),
                               Expanded(
@@ -837,7 +834,7 @@ class _WorkspaceCard extends StatelessWidget {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 14,
-                                    color: t.fg,
+                                    color: titleColor,
                                   ),
                                 ),
                               ),
@@ -847,7 +844,7 @@ class _WorkspaceCard extends StatelessWidget {
                                   child: Icon(
                                     Icons.desktop_mac_outlined,
                                     size: 13,
-                                    color: t.muted,
+                                    color: mutedColor,
                                   ),
                                 ),
                               if (unread > 0) ...[
@@ -858,14 +855,14 @@ class _WorkspaceCard extends StatelessWidget {
                                     vertical: 1,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: t.accent,
+                                    color: t.attention,
                                     borderRadius: BorderRadius.circular(9),
                                   ),
                                   child: Text(
                                     '$unread',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: t.bg,
+                                      color: Colors.white,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -874,7 +871,7 @@ class _WorkspaceCard extends StatelessWidget {
                             ],
                           ),
                           if (ws.description != null)
-                            _line(t, ws.description!, t.muted),
+                            _line(t, ws.description!, mutedColor),
                           if (status != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
@@ -885,7 +882,11 @@ class _WorkspaceCard extends StatelessWidget {
                                         ? Icons.front_hand
                                         : Icons.bolt,
                                     size: 13,
-                                    color: ws.anyNeedsInput ? t.yellow : t.blue,
+                                    color:
+                                        onFill ??
+                                        (ws.anyNeedsInput
+                                            ? t.warning
+                                            : t.attention),
                                   ),
                                   const SizedBox(width: 4),
                                   Flexible(
@@ -895,9 +896,7 @@ class _WorkspaceCard extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: ws.anyNeedsInput
-                                            ? t.yellow
-                                            : t.blue,
+                                        color: onFill ?? t.fg,
                                       ),
                                     ),
                                   ),
@@ -916,18 +915,21 @@ class _WorkspaceCard extends StatelessWidget {
                                   if (branch != null)
                                     _meta(
                                       t,
+                                      mutedColor,
                                       Icons.call_split,
                                       '${branch.branch}${branch.dirty ? '*' : ''}',
                                     ),
                                   if (ws.pullRequests.isNotEmpty)
                                     _meta(
                                       t,
+                                      mutedColor,
                                       Icons.merge_type,
                                       'PR ${_prLabel(ws.pullRequests.first)}',
                                     ),
                                   if (ws.ports.isNotEmpty)
                                     _meta(
                                       t,
+                                      mutedColor,
                                       Icons.lan_outlined,
                                       ws.ports
                                           .take(3)
@@ -938,7 +940,7 @@ class _WorkspaceCard extends StatelessWidget {
                               ),
                             ),
                           if (preview != null)
-                            _line(t, preview, t.muted, italic: true),
+                            _line(t, preview, mutedColor, italic: true),
                           if (ws.cwd != null &&
                               status == null &&
                               branch == null)
@@ -948,7 +950,7 @@ class _WorkspaceCard extends StatelessWidget {
                                 RegExp(r'^/Users/[^/]+'),
                                 '~',
                               ),
-                              t.muted,
+                              mutedColor,
                               mono: true,
                             ),
                         ],
@@ -990,17 +992,22 @@ class _WorkspaceCard extends StatelessWidget {
     ),
   );
 
-  Widget _meta(ThemeController t, IconData icon, String text) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 12, color: t.muted),
-      const SizedBox(width: 3),
-      Text(
-        text,
-        style: TextStyle(fontSize: 11.5, color: t.muted, fontFamily: kMonoFont),
-      ),
-    ],
-  );
+  Widget _meta(ThemeController t, Color color, IconData icon, String text) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 3),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: color,
+              fontFamily: kMonoFont,
+            ),
+          ),
+        ],
+      );
 
   Future<void> _workspaceActions(BuildContext context, WorkspaceInfo ws) async {
     final app = AppStateScope.read(context);

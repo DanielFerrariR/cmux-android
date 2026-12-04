@@ -124,7 +124,7 @@ class _MarkdownTabState extends State<MarkdownTab> with _ActivePolling {
       ),
       h2: base.titleLarge?.copyWith(color: t.fg, fontWeight: FontWeight.w700),
       h3: base.titleMedium?.copyWith(color: t.fg, fontWeight: FontWeight.w600),
-      a: TextStyle(color: t.accent, decoration: TextDecoration.underline),
+      a: TextStyle(color: t.attention, decoration: TextDecoration.underline),
       code: TextStyle(
         fontFamily: kMonoFont,
         fontSize: 13,
@@ -137,7 +137,7 @@ class _MarkdownTabState extends State<MarkdownTab> with _ActivePolling {
         border: Border.all(color: t.divider),
       ),
       blockquoteDecoration: BoxDecoration(
-        border: Border(left: BorderSide(color: t.accent, width: 3)),
+        border: Border(left: BorderSide(color: t.divider, width: 3)),
       ),
       tableBorder: TableBorder.all(color: t.divider),
       horizontalRuleDecoration: BoxDecoration(

@@ -58,7 +58,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           ListTile(
-            leading: Icon(Icons.lan, color: app.connected ? t.green : t.red),
+            leading: Icon(
+              Icons.lan,
+              color: app.connected ? t.success : t.danger,
+            ),
             title: Text(app.connection.label),
             subtitle: Text(
               app.connected
@@ -95,8 +98,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 for (final c in [
                   t.bg,
-                  t.fg,
-                  t.accent,
+                  t.termFg,
+                  t.highlight,
                   t.red,
                   t.green,
                   t.yellow,
@@ -117,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(),
           ListTile(
-            leading: Icon(Icons.logout, color: t.red),
+            leading: Icon(Icons.logout, color: t.danger),
             title: const Text('Disconnect & forget this Mac'),
             onTap: () async {
               await NotifyService.stop();

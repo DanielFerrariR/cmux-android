@@ -70,16 +70,40 @@ class ThemeController extends ChangeNotifier {
 
   // Derived UI colors -----------------------------------------------------------
 
+  // cmux applies the terminal theme only inside terminals. The app chrome
+  // (bars, sidebar text, buttons) stays neutral on the theme's background, and
+  // the theme color only marks the selected workspace.
+
   Color get bg => _theme.background;
-  Color get fg => _theme.foreground;
-  Color get accent => _theme.cursor;
   bool get isDark => bg.computeLuminance() < 0.4;
+  Color get _ink => isDark ? Colors.white : Colors.black;
+
+  /// Neutral chrome text and controls.
+  Color get fg => isDark ? const Color(0xFFEDEDED) : const Color(0xFF1C1C1E);
+  Color get accent => fg;
+  Color get muted => isDark ? const Color(0xFF98989F) : const Color(0xFF6E6E73);
+
+  /// Text that mirrors terminal content (the chat view).
+  Color get termFg => _theme.foreground;
+
+  /// The selected workspace, like cmux's sidebar.
+  Color get highlight => _theme.cursor;
+  Color get onHighlight => _onColor(highlight);
+
+  /// Unread and attention marks (cmux uses the system accent for these).
+  Color get attention =>
+      isDark ? const Color(0xFF0A84FF) : const Color(0xFF007AFF);
+  Color get success =>
+      isDark ? const Color(0xFF30D158) : const Color(0xFF34C759);
+  Color get danger =>
+      isDark ? const Color(0xFFFF453A) : const Color(0xFFFF3B30);
+  Color get warning =>
+      isDark ? const Color(0xFFFF9F0A) : const Color(0xFFFF9500);
 
   /// Slightly lifted surface (sidebar cards, bars).
-  Color get surface => Color.lerp(bg, fg, isDark ? 0.07 : 0.05)!;
-  Color get surfaceHigh => Color.lerp(bg, fg, isDark ? 0.13 : 0.09)!;
-  Color get muted => Color.lerp(fg, bg, 0.45)!;
-  Color get divider => Color.lerp(bg, fg, 0.16)!;
+  Color get surface => Color.lerp(bg, _ink, isDark ? 0.06 : 0.04)!;
+  Color get surfaceHigh => Color.lerp(bg, _ink, isDark ? 0.11 : 0.08)!;
+  Color get divider => Color.lerp(bg, _ink, isDark ? 0.14 : 0.12)!;
 
   /// ANSI colors from the palette, with fallbacks.
   Color get red => _theme.paletteAt(1, const Color(0xFFE5534B));

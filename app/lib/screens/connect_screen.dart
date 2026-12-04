@@ -171,7 +171,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text(_error!, style: TextStyle(color: t.red)),
+                child: Text(_error!, style: TextStyle(color: t.danger)),
               ),
             OutlinedButton(
               onPressed: _busy ? null : _connect,

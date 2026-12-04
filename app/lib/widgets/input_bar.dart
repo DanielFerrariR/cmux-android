@@ -379,12 +379,12 @@ class _InputBarState extends State<InputBar> {
     ];
     return Container(
       height: 40,
-      color: theme.accent.withValues(alpha: 0.12),
+      color: theme.warning.withValues(alpha: 0.12),
       child: Row(
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.front_hand, size: 16, color: theme.accent),
+            child: Icon(Icons.front_hand, size: 16, color: theme.warning),
           ),
           Expanded(
             child: ListView(

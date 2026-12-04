@@ -268,11 +268,11 @@ class _TerminalTabState extends State<TerminalTab> {
         if (_error != null)
           Container(
             width: double.infinity,
-            color: theme.red.withValues(alpha: 0.15),
+            color: theme.danger.withValues(alpha: 0.15),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text(
               _error!,
-              style: TextStyle(color: theme.red, fontSize: 12),
+              style: TextStyle(color: theme.danger, fontSize: 12),
             ),
           ),
         InputBar(
@@ -333,7 +333,7 @@ class _TerminalTabState extends State<TerminalTab> {
       constraints: BoxConstraints(maxHeight: size.height * 0.5),
       decoration: BoxDecoration(
         color: grid.background ?? theme.bg,
-        border: Border(top: BorderSide(color: theme.accent, width: 1.5)),
+        border: Border(top: BorderSide(color: theme.warning, width: 1.5)),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: ListView(

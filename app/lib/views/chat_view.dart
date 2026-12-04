@@ -61,7 +61,7 @@ class ChatView extends StatelessWidget {
                 ),
                 TextSpan(
                   text: m.text,
-                  style: mono.copyWith(color: t.fg),
+                  style: mono.copyWith(color: t.termFg),
                 ),
               ],
             ),
@@ -136,7 +136,10 @@ class _ToolLineState extends State<_ToolLine> {
             ),
             TextSpan(
               text: m.name,
-              style: small.copyWith(color: t.fg, fontWeight: FontWeight.bold),
+              style: small.copyWith(
+                color: t.termFg,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             if (m.summary.isNotEmpty)
               TextSpan(
@@ -161,7 +164,7 @@ MarkdownStyleSheet chatMarkdownSheet(
     fontFamily: kMonoFont,
     fontSize: fontSize,
     height: 1.4,
-    color: t.fg,
+    color: t.termFg,
   );
   final bold = body.copyWith(fontWeight: FontWeight.bold);
   return MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
@@ -175,7 +178,7 @@ MarkdownStyleSheet chatMarkdownSheet(
     h4: bold,
     h5: bold,
     h6: bold,
-    a: body.copyWith(color: t.accent, decoration: TextDecoration.underline),
+    a: body.copyWith(color: t.blue, decoration: TextDecoration.underline),
     code: body.copyWith(color: t.blue, backgroundColor: Colors.transparent),
     codeblockPadding: const EdgeInsets.all(8),
     codeblockDecoration: BoxDecoration(
@@ -192,7 +195,7 @@ MarkdownStyleSheet chatMarkdownSheet(
     tableHead: bold,
     tableBorder: TableBorder.all(color: t.divider),
     horizontalRuleDecoration: BoxDecoration(
-      border: Border(top: BorderSide(color: t.accent.withValues(alpha: 0.6))),
+      border: Border(top: BorderSide(color: t.termFg.withValues(alpha: 0.5))),
     ),
     pPadding: EdgeInsets.zero,
     blockSpacing: fontSize * 0.8,
