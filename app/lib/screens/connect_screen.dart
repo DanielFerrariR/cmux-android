@@ -96,6 +96,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               'cmux',
               style: TextStyle(
                 fontFamily: kMonoFont,
+                fontFamilyFallback: kMonoFallback,
                 fontSize: 40,
                 fontWeight: FontWeight.bold,
                 color: t.accent,

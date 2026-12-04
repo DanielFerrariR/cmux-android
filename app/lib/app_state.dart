@@ -31,6 +31,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? selectedWorkspaceId;
   String? selectedSurfaceId;
 
+  /// Last conversation fetched per terminal, so reopening a Claude tab shows
+  /// it at once instead of the raw terminal first.
+  final Map<
+    String,
+    ({bool available, List<TranscriptMessage> messages, String? version})
+  >
+  transcripts = {};
+
   /// Groups collapsed or expanded on the phone (starts as on the Mac).
   final Map<String, bool> _groupCollapsed = {};
   bool groupCollapsed(WorkspaceGroup g) => _groupCollapsed[g.id] ?? g.collapsed;

@@ -9,6 +9,11 @@ import 'models/models.dart';
 
 const kMonoFont = 'JetBrainsMono';
 
+/// Symbols JetBrains Mono lacks (Claude Code's ⏵ ⏺ ⎿ ✻ …). On the Mac,
+/// macOS fills these in from its system fonts; the phone bundles Noto's
+/// symbol fonts (trimmed to the symbol blocks) to do the same.
+const kMonoFallback = ['NotoSansSymbols2', 'NotoSansSymbols'];
+
 /// Holds the live cmux theme and turns it into the app's ThemeData.
 ///
 /// Every terminal replay and every bridge `theme` event feeds [update]; when the

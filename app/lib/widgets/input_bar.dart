@@ -320,6 +320,7 @@ class _InputBarState extends State<InputBar> {
                       onSubmitted: _direct ? (_) => _sendKey('enter') : null,
                       style: TextStyle(
                         fontFamily: kMonoFont,
+                        fontFamilyFallback: kMonoFallback,
                         fontSize: 14,
                         color: theme.fg,
                       ),
@@ -401,6 +402,7 @@ class _InputBarState extends State<InputBar> {
                         r.$1,
                         style: TextStyle(
                           fontFamily: kMonoFont,
+                          fontFamilyFallback: kMonoFallback,
                           color: theme.fg,
                           fontSize: 13,
                         ),
@@ -502,6 +504,7 @@ class _InputBarState extends State<InputBar> {
                 label,
                 style: TextStyle(
                   fontFamily: kMonoFont,
+                  fontFamilyFallback: kMonoFallback,
                   fontSize: 13,
                   color: active ? theme.accent : theme.fg,
                 ),
@@ -552,6 +555,7 @@ class _InputBarState extends State<InputBar> {
                       label,
                       style: TextStyle(
                         fontFamily: kMonoFont,
+                        fontFamilyFallback: kMonoFallback,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: theme.accent,
@@ -669,7 +673,11 @@ class _CommandPaletteState extends State<_CommandPalette> {
       dense: true,
       title: Text(
         text,
-        style: TextStyle(fontFamily: kMonoFont, color: theme.fg),
+        style: TextStyle(
+          fontFamily: kMonoFont,
+          fontFamilyFallback: kMonoFallback,
+          color: theme.fg,
+        ),
       ),
       subtitle: Text(
         'Tap to insert · long-press to send',

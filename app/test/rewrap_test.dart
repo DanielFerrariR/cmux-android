@@ -57,4 +57,55 @@ void main() {
     final out = _wrap(['x' * 45], source: 60);
     expect(out, ['x' * 20, 'x' * 20, 'x' * 5]);
   });
+
+  test('cuts rules with a title in them', () {
+    final out = _wrap(['${'─' * 30} name ─']);
+    expect(out, ['─' * 20]);
+  });
+
+  test('keeps right-aligned text right-aligned', () {
+    final out = _wrap(['${' ' * 30}5% left']);
+    expect(out, ['${' ' * 13}5% left']);
+  });
+
+  test('finds the live block of a Claude Code screen', () {
+    List<String> block(List<String> rows) =>
+        claudeLiveBlock([for (final r in rows) _row(r)]).map(_plain).toList();
+    final rule = '─' * 30;
+    expect(
+      block([
+        '⏺ Earlier answer text',
+        '',
+        '· Finagling… (23s)',
+        '${' ' * 25}5% left',
+        '$rule name ─',
+        '❯ my draft',
+        rule,
+        '  ⏵⏵ auto mode on',
+        '',
+        '',
+      ]),
+      [
+        '· Finagling… (23s)',
+        '${' ' * 25}5% left',
+        '$rule name ─',
+        '❯ my draft',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ],
+    );
+    expect(block(['just a shell \$ ']), isEmpty);
+    expect(
+      block([
+        'old',
+        '✽ Finagling… (2m)',
+        '  ⎿  Tip: use /btw',
+        '',
+        rule,
+        '❯ ',
+        rule,
+      ]),
+      ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', '', rule, '❯ ', rule],
+    );
+  });
 }

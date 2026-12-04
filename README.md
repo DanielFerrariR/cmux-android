@@ -118,4 +118,4 @@ EOF
 
 ## License
 
-MIT. See [LICENSE](LICENSE). JetBrains Mono is bundled under the SIL Open Font License (`app/assets/fonts/OFL.txt`).
+MIT. See [LICENSE](LICENSE). JetBrains Mono is bundled under the SIL Open Font License (`app/assets/fonts/OFL.txt`), and so are subsets of Noto Sans Symbols and Noto Sans Symbols 2 (`app/assets/fonts/Noto-OFL.txt`), which draw the symbols JetBrains Mono lacks, as macOS's system fonts do on the Mac.

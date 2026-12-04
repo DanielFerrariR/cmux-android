@@ -115,9 +115,12 @@ class _Line {
     return m == null ? indent : m.group(0)!.characters.length;
   }
 
+  /// A horizontal rule, possibly with a title in it ("──── name ─").
   bool get isRule {
     final t = text.trim();
-    return t.length >= 8 && t.characters.every((c) => _ruleChars.contains(c));
+    if (t.length < 8 || !_ruleChars.contains(t.characters.first)) return false;
+    final ruled = t.characters.where((c) => _ruleChars.contains(c)).length;
+    return ruled >= t.characters.length * 0.6;
   }
 
   /// Whether [next] is the continuation of this paragraph that the program
@@ -145,6 +148,12 @@ class _Line {
     final w = width;
     if (w <= cols) return [_runs(toks, 0, w)];
     if (isRule) return [_runs(toks, 0, cols)];
+    // Right-aligned text (e.g. "5% until auto-compact"): keep it right-aligned.
+    final ind = indent;
+    if (ind > 0 && w - ind <= cols && ind >= cols ~/ 2) {
+      final shift = ind - (cols - (w - ind));
+      return [_runs(toks.sublist(shift), 0, cols)];
+    }
 
     final hangCells = min(hang, cols ~/ 2);
     final out = <List<TerminalRun>>[];
@@ -235,4 +244,64 @@ class _Line {
     push();
     return out;
   }
+}
+
+/// The live bottom block of a Claude Code screen: the spinner or "done" line
+/// and notes like "5% until auto-compact", the ❯ input box between its rules,
+/// and the status lines under it. Empty if the screen has no input box.
+List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
+  final text = [for (final r in screenRows) _Line.fromRuns(r).text];
+  final lines = [for (final r in screenRows) _Line.fromRuns(r)];
+  var end = text.length - 1;
+  while (end >= 0 && lines[end].isBlank) {
+    end--;
+  }
+  var prompt = -1;
+  for (var i = end; i >= 0; i--) {
+    if (text[i].trimLeft().startsWith('❯')) {
+      prompt = i;
+      break;
+    }
+  }
+  if (prompt < 0) return const [];
+  var start = prompt;
+  for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
+    if (lines[i].isRule) {
+      start = i;
+      break;
+    }
+  }
+  // Notes right above the input box: the spinner / "done" line and
+  // right-aligned hints, possibly with blank rows in between.
+  const spinner = '✻✳✢✶✽·*⏺●';
+  var i = start - 1;
+  var taken = 0;
+  while (i >= 0 && taken < 4) {
+    if (lines[i].isBlank) {
+      i--;
+      continue;
+    }
+    final t = text[i].trimLeft();
+    final rightAligned = lines[i].indent > 20;
+    final isSpinner = t.isNotEmpty && spinner.contains(t.characters.first);
+    // "⎿ Tip: …" under the spinner.
+    final isNote = t.startsWith('⎿') && lines[i].indent <= 4;
+    if (!rightAligned && !isSpinner && !isNote) break;
+    start = i;
+    taken++;
+    i--;
+    if (isSpinner) break; // the spinner line is the top of the block
+  }
+  final out = <List<TerminalRun>>[];
+  var blank = false;
+  for (var k = start; k <= end; k++) {
+    if (lines[k].isBlank) {
+      if (blank) continue; // collapse runs of blank rows
+      blank = true;
+    } else {
+      blank = false;
+    }
+    out.add(screenRows[k]);
+  }
+  return out;
 }

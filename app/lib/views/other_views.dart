@@ -127,6 +127,7 @@ class _MarkdownTabState extends State<MarkdownTab> with _ActivePolling {
       a: TextStyle(color: t.attention, decoration: TextDecoration.underline),
       code: TextStyle(
         fontFamily: kMonoFont,
+        fontFamilyFallback: kMonoFallback,
         fontSize: 13,
         color: t.fg,
         backgroundColor: t.surfaceHigh,
@@ -158,6 +159,7 @@ class _MarkdownTabState extends State<MarkdownTab> with _ActivePolling {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: kMonoFont,
+                fontFamilyFallback: kMonoFallback,
                 fontSize: 11,
                 color: t.muted,
               ),

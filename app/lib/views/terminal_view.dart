@@ -50,6 +50,10 @@ class _TerminalTabState extends State<TerminalTab> {
   String? _transcriptVersion;
   bool _hasTranscript = false;
 
+  /// Whether we know yet if this terminal has a conversation to show. Until we
+  /// do, an agent tab shows a spinner rather than flashing the raw terminal.
+  bool _transcriptKnown = false;
+
   late AppState _app;
 
   @override
@@ -61,6 +65,13 @@ class _TerminalTabState extends State<TerminalTab> {
   @override
   void initState() {
     super.initState();
+    final cached = AppStateScope.read(context).transcripts[widget.surface.id];
+    if (cached != null) {
+      _transcriptKnown = true;
+      _hasTranscript = cached.available;
+      _messages = cached.messages;
+      _transcriptVersion = cached.version;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncActive());
   }
 
@@ -80,6 +91,7 @@ class _TerminalTabState extends State<TerminalTab> {
         (_) => _tick(),
       );
       _tick();
+      _refreshTranscript();
     } else {
       _timer?.cancel();
       _timer = null;
@@ -181,20 +193,43 @@ class _TerminalTabState extends State<TerminalTab> {
       );
       if (!mounted) return;
       if (r['available'] != true) {
-        if (_hasTranscript) setState(() => _hasTranscript = false);
+        _app.transcripts[widget.surface.id] = (
+          available: false,
+          messages: const [],
+          version: null,
+        );
+        if (_hasTranscript || !_transcriptKnown) {
+          setState(() {
+            _hasTranscript = false;
+            _transcriptKnown = true;
+          });
+        }
         return;
       }
-      if (r['unchanged'] == true && _messages != null) return;
+      if (r['unchanged'] == true && _messages != null) {
+        if (!_transcriptKnown) setState(() => _transcriptKnown = true);
+        return;
+      }
       final list = (r['messages'] as List? ?? const [])
           .map((m) => TranscriptMessage.fromJson((m as Map).cast()))
           .toList();
+      final version = r['version'] as String?;
+      _app.transcripts[widget.surface.id] = (
+        available: true,
+        messages: list,
+        version: version,
+      );
       setState(() {
         _hasTranscript = true;
+        _transcriptKnown = true;
         _messages = list;
-        _transcriptVersion = r['version'] as String?;
+        _transcriptVersion = version;
       });
     } catch (_) {
       // Keep the last conversation; the terminal view still works.
+      if (!_transcriptKnown && mounted) {
+        setState(() => _transcriptKnown = true);
+      }
     }
   }
 
@@ -233,6 +268,12 @@ class _TerminalTabState extends State<TerminalTab> {
         _hasTranscript &&
         _messages != null &&
         !app.terminalMode(widget.surface.id);
+    // An agent tab whose conversation we haven't checked yet: wait for it
+    // instead of showing the raw terminal for a moment.
+    final waitForChat =
+        agent != null &&
+        !_transcriptKnown &&
+        !app.terminalMode(widget.surface.id);
 
     return Column(
       children: [
@@ -249,6 +290,18 @@ class _TerminalTabState extends State<TerminalTab> {
                   _viewSize = size;
                 }
                 if (showChat) return _buildChat(theme, size);
+                if (waitForChat) {
+                  return Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.muted,
+                      ),
+                    ),
+                  );
+                }
                 return GestureDetector(
                   // Pinch to change the font size; rows re-wrap to the new
                   // column count (or the terminal is resized, if asked).
@@ -296,14 +349,16 @@ class _TerminalTabState extends State<TerminalTab> {
     return Column(
       children: [
         Expanded(child: ChatView(messages: _messages!)),
-        if (_awaitingHuman && grid != null) _livePrompt(theme, grid, size),
+        if (grid != null) _liveArea(theme, grid, size),
       ],
     );
   }
 
-  /// What the agent is asking (permission prompt, menu), straight from the
-  /// live terminal: the bottom of the screen, re-wrapped for the phone.
-  Widget _livePrompt(ThemeController theme, RenderGrid grid, Size size) {
+  /// The live part of the Claude screen under the conversation: the spinner
+  /// or "done" line, the ❯ input box with any draft, and the status lines.
+  /// When Claude asks something (permission prompt, menu), the bottom of the
+  /// screen instead, with an attention border.
+  Widget _liveArea(ThemeController theme, RenderGrid grid, Size size) {
     final screenOnly = RenderGrid(
       columns: grid.columns,
       rows: grid.rows,
@@ -318,8 +373,12 @@ class _TerminalTabState extends State<TerminalTab> {
       renderRevision: grid.renderRevision,
       activeScreen: grid.activeScreen,
     );
+    final screen = gridRunRows(screenOnly, theme.terminal, _fontSize);
+    final asking = _awaitingHuman;
+    final block = asking ? screen : claudeLiveBlock(screen);
+    if (block.isEmpty) return const SizedBox.shrink();
     var rows = rewrapRows(
-      gridRunRows(screenOnly, theme.terminal, _fontSize),
+      block,
       sourceCols: grid.columns,
       cols: _phoneCols(size),
     );
@@ -333,7 +392,9 @@ class _TerminalTabState extends State<TerminalTab> {
       constraints: BoxConstraints(maxHeight: size.height * 0.5),
       decoration: BoxDecoration(
         color: grid.background ?? theme.bg,
-        border: Border(top: BorderSide(color: theme.flash, width: 1.5)),
+        border: asking
+            ? Border(top: BorderSide(color: theme.flash, width: 1.5))
+            : null,
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: ListView(
@@ -418,6 +479,7 @@ Size measureCell(double fontSize) {
         text: 'MMMMMMMMMM',
         style: TextStyle(
           fontFamily: kMonoFont,
+          fontFamilyFallback: kMonoFallback,
           fontSize: fontSize,
           height: 1.2,
         ),
@@ -438,8 +500,8 @@ class TerminalRun {
 }
 
 /// One terminal row, painted cell-exact: every run starts at its own column and
-/// is squeezed to its cell count, so glyphs the bundled font lacks (Claude
-/// Code's ⏺ ⎿ ⏵ ✻, emoji…) can't push the rest of the row off screen.
+/// is squeezed to its cell count, so glyphs drawn from a fallback font
+/// (Claude Code's ⏺ ⎿ ⏵ ✻, emoji…) can't push the rest of the row off screen.
 class TerminalRow extends StatelessWidget {
   const TerminalRow({super.key, required this.runs, required this.cell});
   final List<TerminalRun> runs;
@@ -532,6 +594,7 @@ List<List<TerminalRun>> gridRunRows(
   final defaultBg = grid.background ?? theme.background;
   final base = TextStyle(
     fontFamily: kMonoFont,
+    fontFamilyFallback: kMonoFallback,
     fontSize: fontSize,
     height: 1.2,
     color: defaultFg,

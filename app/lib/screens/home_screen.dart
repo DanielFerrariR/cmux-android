@@ -598,6 +598,7 @@ class _Sidebar extends StatelessWidget {
                     'cmux',
                     style: TextStyle(
                       fontFamily: kMonoFont,
+                      fontFamilyFallback: kMonoFallback,
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: t.accent,
@@ -1082,6 +1083,7 @@ class _WorkspaceCard extends StatelessWidget {
               fontSize: 11.5,
               color: color,
               fontFamily: kMonoFont,
+              fontFamilyFallback: kMonoFallback,
             ),
           ),
         ],

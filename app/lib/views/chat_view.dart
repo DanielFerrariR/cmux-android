@@ -40,6 +40,7 @@ class ChatView extends StatelessWidget {
   ) {
     final mono = TextStyle(
       fontFamily: kMonoFont,
+      fontFamilyFallback: kMonoFallback,
       fontSize: fontSize,
       height: 1.4,
     );
@@ -162,6 +163,7 @@ MarkdownStyleSheet chatMarkdownSheet(
 ) {
   final body = TextStyle(
     fontFamily: kMonoFont,
+    fontFamilyFallback: kMonoFallback,
     fontSize: fontSize,
     height: 1.4,
     color: t.termFg,
