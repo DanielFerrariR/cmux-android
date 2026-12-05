@@ -1,7 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:cmux/models/models.dart';
-import 'package:cmux/views/terminal_view.dart';
+import 'package:shannon/models/models.dart';
+import 'package:shannon/views/terminal_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 RenderGrid _grid({

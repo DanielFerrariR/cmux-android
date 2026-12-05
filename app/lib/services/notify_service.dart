@@ -110,7 +110,7 @@ class NotifyService {
   static Future<bool> get isRunning => FlutterForegroundTask.isRunningService;
 
   static const _serviceIcon = NotificationIcon(
-    metaDataName: 'io.github.danielferrarir.cmux.service_icon',
+    metaDataName: 'io.github.danielferrarir.shannon.service_icon',
   );
 
   static Future<void> start() async {

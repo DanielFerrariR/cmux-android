@@ -1,4 +1,4 @@
-name: cmux
+name: shannon
 description: "Shannon: an unofficial Claude Code app for Android, built around cmux"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.

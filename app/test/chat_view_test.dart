@@ -1,4 +1,4 @@
-import 'package:cmux/views/chat_view.dart';
+import 'package:shannon/views/chat_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -15,7 +15,7 @@
         android:usesCleartextTraffic="true">
         <!-- Status-bar icon of the connection service's notification. -->
         <meta-data
-            android:name="io.github.danielferrarir.cmux.service_icon"
+            android:name="io.github.danielferrarir.shannon.service_icon"
             android:resource="@drawable/ic_stat_shannon" />
         <activity
             android:name=".MainActivity"

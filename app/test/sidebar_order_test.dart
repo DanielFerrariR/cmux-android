@@ -1,5 +1,5 @@
-import 'package:cmux/models/models.dart';
-import 'package:cmux/screens/sidebar_order.dart';
+import 'package:shannon/models/models.dart';
+import 'package:shannon/screens/sidebar_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // A sidebar: group G (anchor g, members a, b), then loose x, y.

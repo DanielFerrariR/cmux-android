@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import 'package:cmux/api/connection.dart';
-import 'package:cmux/models/models.dart';
+import 'package:shannon/api/connection.dart';
+import 'package:shannon/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Shapes follow real cmux socket replies (mobile.workspace.list,

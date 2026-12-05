@@ -1,7 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:cmux/views/rewrap.dart';
-import 'package:cmux/views/terminal_view.dart';
+import 'package:shannon/views/rewrap.dart';
+import 'package:shannon/views/terminal_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _s = TextStyle();

@@ -13,7 +13,7 @@ val keyProps = Properties().apply {
 }
 
 android {
-    namespace = "io.github.danielferrarir.cmux"
+    namespace = "io.github.danielferrarir.shannon"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -35,7 +35,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.danielferrarir.cmux"
+        applicationId = "io.github.danielferrarir.shannon"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

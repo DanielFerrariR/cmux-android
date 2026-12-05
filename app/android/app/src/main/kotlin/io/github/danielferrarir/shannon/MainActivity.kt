@@ -1,4 +1,4 @@
-package io.github.danielferrarir.cmux
+package io.github.danielferrarir.shannon
 
 import io.flutter.embedding.android.FlutterActivity
 
