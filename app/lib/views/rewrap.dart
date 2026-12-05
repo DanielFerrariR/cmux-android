@@ -365,6 +365,30 @@ class _Line {
   }
 }
 
+/// Where a dialog Claude Code is showing starts (a question, a permission or
+/// plan prompt), or null if it shows none: the bottom of its screen then has a
+/// ❯ menu cursor rather than the ❯ input box. The dialog starts after the
+/// last rule line above the cursor.
+int? claudeDialogStart(List<List<TerminalRun>> rows) {
+  final lines = [for (final r in rows) _Line.fromRuns(r)];
+  var end = lines.length - 1;
+  while (end >= 0 && lines[end].isBlank) {
+    end--;
+  }
+  var cursor = -1;
+  for (var i = end; i >= 0; i--) {
+    if (lines[i].text.trimLeft().startsWith('❯')) {
+      cursor = i;
+      break;
+    }
+  }
+  if (cursor < 1 || lines[cursor - 1].isRule) return null; // the input box
+  for (var i = cursor - 1; i >= 0; i--) {
+    if (lines[i].isRule) return i + 1;
+  }
+  return 0;
+}
+
 /// [rows] without Claude Code's ❯ input box: the phone has its own input
 /// field. For a Claude tab shown as a plain screen (no conversation yet).
 List<List<TerminalRun>> withoutClaudeInputBox(List<List<TerminalRun>> rows) {
@@ -388,7 +412,10 @@ List<List<TerminalRun>> withoutClaudeInputBox(List<List<TerminalRun>> rows) {
       break;
     }
   }
-  if (prompt < 0) return null;
+  // Claude's input box has its top rule right above the ❯ line. A ❯ with
+  // anything else above it is the cursor of a menu (a question, a
+  // permission prompt), which must stay visible.
+  if (prompt < 1 || !lines[prompt - 1].isRule) return null;
   var top = prompt;
   for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
     if (lines[i].isRule) {
@@ -443,7 +470,7 @@ claudeLiveParts(List<List<TerminalRun>> screenRows) {
       break;
     }
   }
-  if (prompt < 0) return none;
+  if (prompt < 1 || !lines[prompt - 1].isRule) return none; // a menu
   bool isJumpHint(int k) => lines[k].hintMatch != null;
   var macScrolled = false;
   for (var k = 0; k < text.length; k++) {

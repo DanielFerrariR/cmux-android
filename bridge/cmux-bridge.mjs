@@ -553,9 +553,43 @@ function toolSummary(name, input = {}) {
   return { name: String(name || 'tool'), summary: short.length > 300 ? short.slice(0, 300) + '…' : short };
 }
 
+/** Claude's questions (AskUserQuestion) as markdown: each with its options
+ * while unanswered, or with the answer given, like the Mac's review screen. */
+function questionsText(questions, answers) {
+  if (!Array.isArray(questions)) return '';
+  return questions
+    .map((q) => {
+      const head = q.header ? `**${q.header}.** ` : '';
+      const lines = [`${head}${q.question ?? ''}`];
+      const answer = answers?.[q.question];
+      if (answer != null) {
+        lines.push('', `→ **${answer}**`);
+      } else if (Array.isArray(q.options)) {
+        lines.push('');
+        q.options.forEach((o, i) => {
+          lines.push(`${i + 1}. **${o.label ?? ''}**${o.description ? ': ' + o.description : ''}`);
+        });
+      }
+      return lines.join('\n');
+    })
+    .join('\n\n');
+}
+
 function parseTranscript(text) {
   const out = [];
   const tools = new Map();
+  // Everything shown for a tool call, by its id. Claude Code can record the
+  // same call again (after a rewind or resume): the latest one wins.
+  const shown = new Map();
+  const show = (id, ...msgs) => {
+    if (!shown.has(id)) shown.set(id, []);
+    shown.get(id).push(...msgs);
+    out.push(...msgs);
+  };
+  const forget = (id) => {
+    for (const m of shown.get(id) ?? []) m.dropped = true;
+    shown.delete(id);
+  };
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     let e;
@@ -581,7 +615,19 @@ function parseTranscript(text) {
       if (Array.isArray(m.content) && m.content.some((b) => b?.type === 'tool_result')) {
         for (const b of m.content) {
           const t = b?.type === 'tool_result' ? tools.get(b.tool_use_id) : null;
-          if (t && b.is_error) t.error = true;
+          if (!t) continue;
+          if (t.questions) {
+            // Show the answers in place of the options.
+            const answers = e.toolUseResult?.answers;
+            t.text = questionsText(t.questions, answers && typeof answers === 'object' ? answers : null);
+            if (b.is_error) t.text += '\n\n*Not answered.*';
+            delete t.questions;
+          } else if (t.plan) {
+            delete t.plan;
+            show(b.tool_use_id, { role: 'event', text: b.is_error ? 'Plan not approved' : 'Plan approved', at });
+          } else if (b.is_error) {
+            t.error = true;
+          }
         }
         continue;
       }
@@ -596,15 +642,34 @@ function parseTranscript(text) {
       for (const b of m.content) {
         if (b?.type === 'text' && b.text?.trim()) {
           out.push({ role: 'assistant', text: b.text, at });
+        } else if (b?.type === 'tool_use' && b.name === 'AskUserQuestion' && Array.isArray(b.input?.questions)) {
+          // The questions themselves, not a bare tool line; the answers
+          // replace the options once given.
+          forget(b.id);
+          const t = { role: 'assistant', text: questionsText(b.input.questions, null), at, questions: b.input.questions };
+          tools.set(b.id, t);
+          show(b.id, t);
+        } else if (b?.type === 'tool_use' && b.name === 'ExitPlanMode' && typeof b.input?.plan === 'string') {
+          // The plan Claude asks to approve, readable on the phone.
+          forget(b.id);
+          const t = { role: 'assistant', text: b.input.plan, at, plan: true };
+          tools.set(b.id, t);
+          show(b.id, { role: 'event', text: 'Plan', at }, t);
         } else if (b?.type === 'tool_use') {
+          forget(b.id);
           const t = { role: 'tool', ...toolSummary(b.name, b.input), at };
           tools.set(b.id, t);
-          out.push(t);
+          show(b.id, t);
         }
       }
     }
   }
-  return out.slice(-TRANSCRIPT_MAX_MESSAGES);
+  const kept = out.filter((m) => !m.dropped);
+  for (const m of kept) {
+    delete m.questions;
+    delete m.plan;
+  }
+  return kept.slice(-TRANSCRIPT_MAX_MESSAGES);
 }
 
 async function readTranscript(surfaceId, since) {

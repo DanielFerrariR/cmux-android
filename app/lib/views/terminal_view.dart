@@ -462,8 +462,18 @@ class _TerminalTabState extends State<TerminalTab>
       activeScreen: grid.activeScreen,
     );
     final screen = gridRunRows(screenOnly, theme.terminal, _fontSize);
-    final asking = _awaitingHuman;
-    final block = asking ? screen : claudeLiveBlock(screen);
+    // A question, permission or plan prompt on screen: show all of it, from
+    // its top. cmux's input state can lag behind, so the screen decides too.
+    final dialog = claudeDialogStart(screen);
+    // cmux also says "waiting on human" when Claude simply waits for the next
+    // message; with its input box on screen, that isn't a question.
+    final asking =
+        dialog != null || (_awaitingHuman && claudeInputBox(screen) == null);
+    final block = dialog != null
+        ? screen.sublist(dialog)
+        : asking
+        ? screen
+        : claudeLiveBlock(screen);
     if (block.isEmpty) return const SizedBox.shrink();
     var rows = rewrapRows(
       block,
@@ -474,10 +484,19 @@ class _TerminalTabState extends State<TerminalTab>
     while (rows.isNotEmpty && rows.last.every((r) => r.text.trim().isEmpty)) {
       rows.removeLast();
     }
-    if (rows.length > 18) rows = rows.sublist(rows.length - 18);
+    while (rows.isNotEmpty && rows.first.every((r) => r.text.trim().isEmpty)) {
+      rows.removeAt(0);
+    }
+    // Without a known start, the bottom of the screen is enough. A dialog
+    // is shown whole, scrollable when taller than the space.
+    if (dialog == null && rows.length > 18) {
+      rows = rows.sublist(rows.length - 18);
+    }
     final cell = measureCell(_fontSize);
     return Container(
-      constraints: BoxConstraints(maxHeight: size.height * 0.5),
+      constraints: BoxConstraints(
+        maxHeight: size.height * (asking ? 0.6 : 0.5),
+      ),
       decoration: BoxDecoration(
         color: grid.background ?? theme.bg,
         border: asking

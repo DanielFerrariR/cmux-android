@@ -173,4 +173,48 @@ void main() {
       ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', ''],
     );
   });
+
+  group('Claude dialogs', () {
+    final rule = '─' * 30;
+    // The "Review your answers" screen of AskUserQuestion: its ❯ is a menu
+    // cursor, with a rule above the dialog but not right above the ❯.
+    final review = [
+      '⏺ Agent "Inventory" finished · 1m 48s',
+      '',
+      rule,
+      '← ☒ Optional null  ☒ Required null  ✔ Submit →',
+      '',
+      'Review your answers',
+      '',
+      ' ● What should null do?',
+      '   → null = not set (Recommended)',
+      '',
+      '❯ 1. Submit answers',
+      '  2. Cancel',
+    ];
+
+    test('a menu is not taken for the input box', () {
+      final rows = [for (final r in review) _plainRow(r)];
+      expect(claudeLiveBlock(rows), isEmpty);
+      expect(withoutClaudeInputBox(rows).map(_plain), review);
+    });
+
+    test('the dialog starts after the last rule above the cursor', () {
+      final rows = [for (final r in review) _plainRow(r)];
+      expect(claudeDialogStart(rows), 3);
+    });
+
+    test('no dialog when the ❯ is the input box', () {
+      final rows = [
+        for (final r in ['⏺ Done.', '', rule, '❯ draft', rule, '  status'])
+          _plainRow(r),
+      ];
+      expect(claudeDialogStart(rows), isNull);
+      expect(withoutClaudeInputBox(rows).map(_plain), [
+        '⏺ Done.',
+        '',
+        '  status',
+      ]);
+    });
+  });
 }
