@@ -267,14 +267,6 @@ class _TerminalTabState extends State<TerminalTab>
     }
   }
 
-  bool get _isClaude =>
-      AppStateScope.read(context).selectedWorkspace
-          ?.agentFor(widget.surface.id)
-          ?.agentSource
-          ?.toLowerCase()
-          .contains('claude') ??
-      false;
-
   bool get _awaitingHuman {
     final s = _inputState;
     if (s == null) return false;
@@ -462,41 +454,18 @@ class _TerminalTabState extends State<TerminalTab>
       activeScreen: grid.activeScreen,
     );
     final screen = gridRunRows(screenOnly, theme.terminal, _fontSize);
-    // A question, permission or plan prompt on screen: show all of it, from
-    // its top. cmux's input state can lag behind, so the screen decides too.
-    final dialog = claudeDialogStart(screen);
-    // cmux also says "waiting on human" when Claude simply waits for the next
-    // message; with its input box on screen, that isn't a question.
-    final asking =
-        dialog != null || (_awaitingHuman && claudeInputBox(screen) == null);
-    final block = dialog != null
-        ? screen.sublist(dialog)
-        : asking
-        ? screen
-        : claudeLiveBlock(screen);
+    // Shown as it is: the input box, or whatever dialog Claude shows.
+    final asking = _awaitingHuman;
+    final block = claudeLiveBlock(screen);
     if (block.isEmpty) return const SizedBox.shrink();
-    var rows = rewrapRows(
+    final rows = rewrapRows(
       block,
       sourceCols: grid.columns,
       cols: _phoneCols(size),
     );
-    // The prompt sits at the bottom of the screen.
-    while (rows.isNotEmpty && rows.last.every((r) => r.text.trim().isEmpty)) {
-      rows.removeLast();
-    }
-    while (rows.isNotEmpty && rows.first.every((r) => r.text.trim().isEmpty)) {
-      rows.removeAt(0);
-    }
-    // Without a known start, the bottom of the screen is enough. A dialog
-    // is shown whole, scrollable when taller than the space.
-    if (dialog == null && rows.length > 18) {
-      rows = rows.sublist(rows.length - 18);
-    }
     final cell = measureCell(_fontSize);
     return Container(
-      constraints: BoxConstraints(
-        maxHeight: size.height * (asking ? 0.6 : 0.5),
-      ),
+      constraints: BoxConstraints(maxHeight: size.height * 0.6),
       decoration: BoxDecoration(
         color: grid.background ?? theme.bg,
         border: asking
@@ -538,9 +507,6 @@ class _TerminalTabState extends State<TerminalTab>
     // The Mac terminal keeps its size; re-wrap its text for the phone.
     final cell = measureCell(_fontSize);
     var source = gridRunRows(grid, theme.terminal, _fontSize);
-    // Claude with no conversation yet: like the chat view, leave out its
-    // input box, since the phone has its own input field.
-    if (_isClaude && !_awaitingHuman) source = withoutClaudeInputBox(source);
     final rows = rewrapRows(
       source,
       sourceCols: grid.columns,
@@ -591,8 +557,10 @@ class _TerminalTabState extends State<TerminalTab>
     final width = _viewSize?.width ?? 0;
     final perPoint = measureCell(10).width / 10;
     final fontSize = grid.columns * measureCell(_fontSize).width > width + 0.5
-        ? ((width / (grid.columns * perPoint) * 2).floorToDouble() / 2)
-              .clamp(3.0, _fontSize)
+        ? ((width / (grid.columns * perPoint) * 2).floorToDouble() / 2).clamp(
+            3.0,
+            _fontSize,
+          )
         : _fontSize;
     final cell = measureCell(fontSize);
     final rows = gridRunRows(grid, theme.terminal, fontSize);

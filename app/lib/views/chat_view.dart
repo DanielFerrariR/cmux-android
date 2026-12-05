@@ -230,7 +230,10 @@ class _ChatViewState extends State<ChatView> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 m.text,
-                style: mono.copyWith(color: t.muted, fontSize: widget.fontSize - 2),
+                style: mono.copyWith(
+                  color: t.muted,
+                  fontSize: widget.fontSize - 2,
+                ),
               ),
             ),
             Expanded(child: Divider(color: t.divider)),

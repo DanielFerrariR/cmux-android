@@ -99,24 +99,29 @@ void main() {
     expect(out, ['some text', '     Jump to bottom · 1 new message (click) ↓']);
   });
 
+  List<String> block(List<String> rows) =>
+      claudeLiveBlock([for (final r in rows) _row(r)]).map(_plain).toList();
+  final rule = '─' * 30;
+
   test('conversation quoting the hint is not the hint', () {
-    final rule = '─' * 30;
-    final rows = [
-      _plainRow('it reads "1 new message (click) ↓" now'),
-      _plainRow('✻ Working… (56s)'),
-      _plainRow('$rule name ─'),
-      _plainRow('❯ '),
-      _plainRow(rule),
-    ];
-    final p = claudeLiveParts(rows);
-    expect(p.macScrolled, isFalse);
-    expect(p.notes.map(_plain), ['✻ Working… (56s)']);
+    // Plain rows: the quote has no hint background.
+    List<String> plainBlock(List<String> rows) =>
+        claudeLiveBlock([for (final r in rows) _plainRow(r)])
+            .map(_plain)
+            .toList();
+    expect(
+      plainBlock([
+        'it reads "1 new message (click) ↓" now',
+        '✻ Working… (56s)',
+        '$rule name ─',
+        '❯ ',
+        rule,
+      ]),
+      ['✻ Working… (56s)', '$rule name ─', '❯ ', rule],
+    );
   });
 
-  test('finds the live block of a Claude Code screen', () {
-    List<String> block(List<String> rows) =>
-        claudeLiveBlock([for (final r in rows) _row(r)]).map(_plain).toList();
-    final rule = '─' * 30;
+  test('the live block keeps the input box as it is', () {
     expect(
       block([
         '⏺ Earlier answer text',
@@ -130,36 +135,16 @@ void main() {
         '',
         '',
       ]),
-      ['· Finagling… (23s)', '${' ' * 25}5% left', '  ⏵⏵ auto mode on'],
+      [
+        '· Finagling… (23s)',
+        '${' ' * 25}5% left',
+        '$rule name ─',
+        '❯ my draft',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ],
     );
     expect(block(['just a shell \$ ']), isEmpty);
-    // Scrolled up on the Mac: the rows above the box are old conversation.
-    final scrolled = claudeLiveParts([
-      for (final r in [
-        '⏺ An old answer',
-        '${' ' * 13}Jump to bottom (click) ↓',
-        '$rule name ─',
-        '❯ ',
-        rule,
-        '  ⏵⏵ auto mode on',
-      ])
-        _row(r),
-    ]);
-    expect(scrolled.macScrolled, isTrue);
-    // The variant with a count of new messages, under the spinner line.
-    expect(
-      block([
-        '✻ Cooked for 1m 8s',
-        '1 new message (click) ↓',
-        '$rule name ─',
-        '❯ ',
-        rule,
-        '  ⏵⏵ auto mode on',
-      ]),
-      ['  ⏵⏵ auto mode on'],
-    );
-    expect(scrolled.notes, isEmpty);
-    expect(scrolled.status.map(_plain), ['  ⏵⏵ auto mode on']);
     expect(
       block([
         'old',
@@ -170,51 +155,63 @@ void main() {
         '❯ ',
         rule,
       ]),
-      ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', ''],
+      ['✽ Finagling… (2m)', '  ⎿  Tip: use /btw', '', rule, '❯ ', rule],
     );
   });
 
-  group('Claude dialogs', () {
-    final rule = '─' * 30;
-    // The "Review your answers" screen of AskUserQuestion: its ❯ is a menu
-    // cursor, with a rule above the dialog but not right above the ❯.
-    final review = [
-      '⏺ Agent "Inventory" finished · 1m 48s',
-      '',
-      rule,
-      '← ☒ Optional null  ☒ Required null  ✔ Submit →',
-      '',
-      'Review your answers',
-      '',
-      ' ● What should null do?',
-      '   → null = not set (Recommended)',
-      '',
-      '❯ 1. Submit answers',
-      '  2. Cancel',
-    ];
+  test('scrolled up on the Mac: no spinner from old conversation', () {
+    expect(
+      block([
+        '⏺ An old answer',
+        '${' ' * 13}Jump to bottom (click) ↓',
+        '$rule name ─',
+        '❯ ',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ]),
+      ['$rule name ─', '❯ ', rule, '  ⏵⏵ auto mode on'],
+    );
+    expect(
+      block([
+        '✻ Cooked for 1m 8s',
+        '1 new message (click) ↓',
+        '$rule name ─',
+        '❯ ',
+        rule,
+        '  ⏵⏵ auto mode on',
+      ]),
+      ['$rule name ─', '❯ ', rule, '  ⏵⏵ auto mode on'],
+    );
+  });
 
-    test('a menu is not taken for the input box', () {
-      final rows = [for (final r in review) _plainRow(r)];
-      expect(claudeLiveBlock(rows), isEmpty);
-      expect(withoutClaudeInputBox(rows).map(_plain), review);
-    });
-
-    test('the dialog starts after the last rule above the cursor', () {
-      final rows = [for (final r in review) _plainRow(r)];
-      expect(claudeDialogStart(rows), 3);
-    });
-
-    test('no dialog when the ❯ is the input box', () {
-      final rows = [
-        for (final r in ['⏺ Done.', '', rule, '❯ draft', rule, '  status'])
-          _plainRow(r),
-      ];
-      expect(claudeDialogStart(rows), isNull);
-      expect(withoutClaudeInputBox(rows).map(_plain), [
-        '⏺ Done.',
+  test('a dialog is shown whole, from the rule above it', () {
+    // AskUserQuestion's "Review your answers" screen.
+    expect(
+      block([
+        '⏺ Agent "Inventory" finished · 1m 48s',
         '',
-        '  status',
-      ]);
-    });
+        rule,
+        '← ☒ Optional null  ✔ Submit →',
+        '',
+        'Review your answers',
+        '   → null = not set (Recommended)',
+        '',
+        '❯ 1. Submit answers',
+        '  2. Cancel',
+      ]),
+      [
+        // The line right above counts as the "done" line.
+        '⏺ Agent "Inventory" finished · 1m 48s',
+        '',
+        rule,
+        '← ☒ Optional null  ✔ Submit →',
+        '',
+        'Review your answers',
+        '   → null = not set (Recommended)',
+        '',
+        '❯ 1. Submit answers',
+        '  2. Cancel',
+      ],
+    );
   });
 }

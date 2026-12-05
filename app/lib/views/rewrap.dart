@@ -365,12 +365,14 @@ class _Line {
   }
 }
 
-/// Where a dialog Claude Code is showing starts (a question, a permission or
-/// plan prompt), or null if it shows none: the bottom of its screen then has a
-/// ❯ menu cursor rather than the ❯ input box. The dialog starts after the
-/// last rule line above the cursor.
-int? claudeDialogStart(List<List<TerminalRun>> rows) {
-  final lines = [for (final r in rows) _Line.fromRuns(r)];
+/// The live bottom of a Claude Code screen, shown as it is: the spinner or
+/// "done" line, then everything from the rule above the last ❯ down. That is
+/// the input box with any draft and the status lines, or a dialog Claude is
+/// showing (a question, a permission or plan prompt) with its menu. Nothing
+/// in it is left out; above it is conversation the chat already shows.
+/// Empty if the screen has no ❯.
+List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
+  final lines = [for (final r in screenRows) _Line.fromRuns(r)];
   var end = lines.length - 1;
   while (end >= 0 && lines[end].isBlank) {
     end--;
@@ -382,149 +384,47 @@ int? claudeDialogStart(List<List<TerminalRun>> rows) {
       break;
     }
   }
-  if (cursor < 1 || lines[cursor - 1].isRule) return null; // the input box
-  for (var i = cursor - 1; i >= 0; i--) {
-    if (lines[i].isRule) return i + 1;
-  }
-  return 0;
-}
-
-/// [rows] without Claude Code's ❯ input box: the phone has its own input
-/// field. For a Claude tab shown as a plain screen (no conversation yet).
-List<List<TerminalRun>> withoutClaudeInputBox(List<List<TerminalRun>> rows) {
-  final box = claudeInputBox(rows);
-  if (box == null) return rows;
-  return [...rows.sublist(0, box.top), ...rows.sublist(box.bottom + 1)];
-}
-
-/// Rows [top]..[bottom] of Claude Code's ❯ input box, rules included: the
-/// last ❯ line, from the rule above it to the rule under the input.
-({int top, int bottom})? claudeInputBox(List<List<TerminalRun>> rows) {
-  final lines = [for (final r in rows) _Line.fromRuns(r)];
-  var end = lines.length - 1;
-  while (end >= 0 && lines[end].isBlank) {
-    end--;
-  }
-  var prompt = -1;
-  for (var i = end; i >= 0; i--) {
-    if (lines[i].text.trimLeft().startsWith('❯')) {
-      prompt = i;
-      break;
-    }
-  }
-  // Claude's input box has its top rule right above the ❯ line. A ❯ with
-  // anything else above it is the cursor of a menu (a question, a
-  // permission prompt), which must stay visible.
-  if (prompt < 1 || !lines[prompt - 1].isRule) return null;
-  var top = prompt;
-  for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
-    if (lines[i].isRule) {
-      top = i;
-      break;
-    }
-  }
-  var bottom = prompt;
-  for (var i = prompt + 1; i <= end; i++) {
-    if (lines[i].isRule) {
-      bottom = i;
-      break;
-    }
-  }
-  return (top: top, bottom: bottom);
-}
-
-/// The live bottom block of a Claude Code screen: the spinner or "done" line
-/// and notes like "5% until auto-compact" above the ❯ input box, and the
-/// status lines under it. The input box itself is left out (the phone has its
-/// own input field). Empty if the screen has no input box.
-List<List<TerminalRun>> claudeLiveBlock(List<List<TerminalRun>> screenRows) {
-  final p = claudeLiveParts(screenRows);
-  return [...p.notes, ...p.status];
-}
-
-/// [claudeLiveBlock] in its two parts: [notes] above the input box and
-/// [status] under it. [macScrolled] is set when Claude Code on the Mac is
-/// scrolled up ("Jump to bottom"): the rows above the box are then old
-/// conversation, not the live spinner, so [notes] is left empty.
-({
-  List<List<TerminalRun>> notes,
-  List<List<TerminalRun>> status,
-  bool macScrolled,
-})
-claudeLiveParts(List<List<TerminalRun>> screenRows) {
-  const none = (
-    notes: <List<TerminalRun>>[],
-    status: <List<TerminalRun>>[],
-    macScrolled: false,
-  );
-  final text = [for (final r in screenRows) _Line.fromRuns(r).text];
-  final lines = [for (final r in screenRows) _Line.fromRuns(r)];
-  var end = text.length - 1;
-  while (end >= 0 && lines[end].isBlank) {
-    end--;
-  }
-  var prompt = -1;
-  for (var i = end; i >= 0; i--) {
-    if (text[i].trimLeft().startsWith('❯')) {
-      prompt = i;
-      break;
-    }
-  }
-  if (prompt < 1 || !lines[prompt - 1].isRule) return none; // a menu
-  bool isJumpHint(int k) => lines[k].hintMatch != null;
-  var macScrolled = false;
-  for (var k = 0; k < text.length; k++) {
-    if (isJumpHint(k)) macScrolled = true;
-  }
-  var start = prompt;
-  for (var i = prompt - 1; i >= 0 && i >= prompt - 30; i--) {
+  if (cursor < 0) return const [];
+  var start = cursor;
+  for (var i = cursor - 1; i >= 0 && i >= cursor - 60; i--) {
     if (lines[i].isRule) {
       start = i;
       break;
     }
   }
-  // The box: from its top rule to the rule under the (possibly multi-line)
-  // input.
-  final boxTop = start;
-  var boxBottom = prompt;
-  for (var i = prompt + 1; i <= end; i++) {
-    if (lines[i].isRule) {
-      boxBottom = i;
-      break;
+  bool isJumpHint(int k) => lines[k].hintMatch != null;
+  // Claude Code scrolled up on the Mac ("Jump to bottom"): the rows above
+  // are old conversation, not the live spinner.
+  final macScrolled = [for (var k = 0; k < lines.length; k++) isJumpHint(k)]
+      .contains(true);
+  if (!macScrolled) {
+    // The spinner / "done" line and right-aligned notes above, possibly with
+    // blank rows in between.
+    const spinner = '✻✳✢✶✽·*⏺●';
+    var i = start - 1;
+    var taken = 0;
+    while (i >= 0 && taken < 4) {
+      if (lines[i].isBlank) {
+        i--;
+        continue;
+      }
+      final t = lines[i].text.trimLeft();
+      final rightAligned = lines[i].indent > 20;
+      final isSpinner = t.isNotEmpty && spinner.contains(t.characters.first);
+      // "⎿ Tip: …" under the spinner.
+      final isNote = t.startsWith('⎿') && lines[i].indent <= 4;
+      if (!rightAligned && !isSpinner && !isNote) break;
+      start = i;
+      taken++;
+      i--;
+      if (isSpinner) break; // the spinner line is the top of the block
     }
   }
-  // Notes right above the input box: the spinner / "done" line and
-  // right-aligned hints, possibly with blank rows in between.
-  const spinner = '✻✳✢✶✽·*⏺●';
-  var i = start - 1;
-  var taken = 0;
-  while (i >= 0 && taken < 4) {
-    if (lines[i].isBlank) {
-      i--;
-      continue;
-    }
-    final t = text[i].trimLeft();
-    // "Jump to bottom" is about the Mac's scroll position; the phone
-    // scrolls on its own, so it isn't part of the live block.
-    if (isJumpHint(i)) {
-      i--;
-      continue;
-    }
-    final rightAligned = lines[i].indent > 20;
-    final isSpinner = t.isNotEmpty && spinner.contains(t.characters.first);
-    // "⎿ Tip: …" under the spinner.
-    final isNote = t.startsWith('⎿') && lines[i].indent <= 4;
-    if (!rightAligned && !isSpinner && !isNote) break;
-    start = i;
-    taken++;
-    i--;
-    if (isSpinner) break; // the spinner line is the top of the block
-  }
-  final notes = <List<TerminalRun>>[];
-  final status = <List<TerminalRun>>[];
+  final out = <List<TerminalRun>>[];
   var blank = false;
   for (var k = start; k <= end; k++) {
-    if (k >= boxTop && k <= boxBottom) continue;
+    // "Jump to bottom" is about the Mac's scroll position; the phone
+    // scrolls on its own.
     if (isJumpHint(k)) continue;
     if (lines[k].isBlank) {
       if (blank) continue; // collapse runs of blank rows
@@ -532,11 +432,7 @@ claudeLiveParts(List<List<TerminalRun>> screenRows) {
     } else {
       blank = false;
     }
-    if (k < boxTop) {
-      if (!macScrolled) notes.add(screenRows[k]);
-    } else {
-      status.add(screenRows[k]);
-    }
+    out.add(screenRows[k]);
   }
-  return (notes: notes, status: status, macScrolled: macScrolled);
+  return out;
 }
