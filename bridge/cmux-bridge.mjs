@@ -548,8 +548,12 @@ function cleanUserText(t) {
 function toolSummary(name, input = {}) {
   const pick =
     input.description || input.command || input.file_path || input.path || input.pattern ||
-    input.url || input.query || input.prompt || input.skill || input.subject || '';
+    input.url || input.query || input.prompt || input.skill || input.subject ||
+    input.element || input.target || input.text || input.key || input.filename || '';
   const short = String(pick).replace(/\s+/g, ' ').trim();
+  // MCP tools are named mcp__<server>__<tool>: show "server · tool".
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(String(name || ''));
+  if (mcp) name = `${mcp[1]} · ${mcp[2]}`;
   return { name: String(name || 'tool'), summary: short.length > 300 ? short.slice(0, 300) + '…' : short };
 }
 
@@ -575,7 +579,9 @@ function questionsText(questions, answers) {
     .join('\n\n');
 }
 
-function parseTranscript(text) {
+/** Parses a transcript. A subagent's own file has only sidechain entries,
+ * which the main session's file skips. */
+function parseTranscript(text, { sidechain = false } = {}) {
   const out = [];
   const tools = new Map();
   // Everything shown for a tool call, by its id. Claude Code can record the
@@ -598,7 +604,7 @@ function parseTranscript(text) {
     } catch {
       continue;
     }
-    if (e.isSidechain) continue;
+    if (e.isSidechain && !sidechain) continue;
     const m = e.message || {};
     const at = e.timestamp || null;
     // A message typed while Claude was working: Claude Code queues it and
@@ -672,22 +678,91 @@ function parseTranscript(text) {
   return kept.slice(-TRANSCRIPT_MAX_MESSAGES);
 }
 
-async function readTranscript(surfaceId, since) {
+// A subagent still counts as running when its file changed this recently,
+// in case Claude Code never marks it finished (killed, or the session quit).
+const SUBAGENT_STALE_MS = 60 * 60 * 1000;
+const AGENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Claude Code writes each subagent's conversation next to the session's own
+ * transcript: <session>/subagents/agent-<id>.jsonl, with a .meta.json. */
+function subagentsDir(t) {
+  return path.join(path.dirname(t.file), t.sessionId, 'subagents');
+}
+
+/** The session's running subagents, newest first, like the list Claude Code
+ * shows while it waits for background agents. */
+function listSubagents(t) {
+  const dir = subagentsDir(t);
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const now = Date.now();
+  const out = [];
+  for (const n of names) {
+    const id = /^agent-(.+)\.meta\.json$/.exec(n)?.[1];
+    if (!id || !AGENT_ID_RE.test(id)) continue;
+    let meta, st;
+    try {
+      meta = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+      st = fs.statSync(path.join(dir, `agent-${id}.jsonl`));
+    } catch {
+      continue;
+    }
+    if (meta.finished || now - st.mtimeMs > SUBAGENT_STALE_MS) continue;
+    out.push({
+      id,
+      name: String(meta.name || meta.agentType || 'agent'),
+      description: typeof meta.description === 'string' ? meta.description : '',
+      at: st.mtimeMs,
+    });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 20);
+}
+
+/** The transcript of one subagent of the session, only inside its folder. */
+function subagentFile(t, agentId) {
+  if (!AGENT_ID_RE.test(agentId)) throw httpError(400, 'bad agent id');
+  let real;
+  try {
+    real = fs.realpathSync(path.join(subagentsDir(t), `agent-${agentId}.jsonl`));
+  } catch {
+    throw httpError(404, 'agent not found');
+  }
+  const root = fs.realpathSync(CLAUDE_PROJECTS_DIR);
+  if (!real.startsWith(root + path.sep)) throw httpError(404, 'agent not found');
+  return real;
+}
+
+/** The conversation in a terminal: the Claude session's own, or with [agent],
+ * one of its subagents'. Always lists the running subagents. */
+async function readTranscript(surfaceId, since, agent) {
   const found = await findSurface(surfaceId);
   if (!found || found.surface.kind !== 'terminal') throw httpError(404, 'terminal not found');
   const t = transcriptPathFor(found.surface.surface_id || surfaceId);
   if (!t) return { available: false };
-  const st = fs.statSync(t.file);
-  const version = `${t.sessionId}:${st.size}:${Math.floor(st.mtimeMs)}`;
-  if (since && since === version) return { available: true, unchanged: true, version };
+  const agents = listSubagents(t);
+  const file = agent ? subagentFile(t, agent) : t.file;
+  const st = fs.statSync(file);
+  const version = `${t.sessionId}:${agent || ''}:${st.size}:${Math.floor(st.mtimeMs)}`;
+  if (since && since === version) return { available: true, unchanged: true, version, agents };
   const start = Math.max(0, st.size - TRANSCRIPT_TAIL_BYTES);
-  const fd = fs.openSync(t.file, 'r');
+  const fd = fs.openSync(file, 'r');
   try {
     const buf = Buffer.alloc(st.size - start);
     fs.readSync(fd, buf, 0, buf.length, start);
     let text = buf.toString('utf8');
     if (start > 0) text = text.slice(text.indexOf('\n') + 1); // drop the partial first line
-    return { available: true, version, session_id: t.sessionId, truncated: start > 0, messages: parseTranscript(text) };
+    return {
+      available: true,
+      version,
+      session_id: t.sessionId,
+      truncated: start > 0,
+      agents,
+      messages: parseTranscript(text, { sidechain: !!agent }),
+    };
   } finally {
     fs.closeSync(fd);
   }
@@ -1004,7 +1079,7 @@ async function route(req, res) {
   if (p === '/transcript' && req.method === 'GET') {
     const sid = url.searchParams.get('surface_id');
     if (!sid) throw httpError(400, 'surface_id required');
-    return sendJson(res, 200, { ok: true, result: await readTranscript(sid, url.searchParams.get('since')) });
+    return sendJson(res, 200, { ok: true, result: await readTranscript(sid, url.searchParams.get('since'), url.searchParams.get('agent')) });
   }
 
   if (p.startsWith('/browser/') && req.method === 'POST') {

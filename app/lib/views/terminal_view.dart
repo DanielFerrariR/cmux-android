@@ -75,6 +75,12 @@ class _TerminalTabState extends State<TerminalTab>
   /// do, an agent tab shows a spinner rather than flashing the raw terminal.
   bool _transcriptKnown = false;
 
+  /// The session's running subagents, and the one shown in place of the main
+  /// conversation (null: the main one). Phone only: the Mac's view of the
+  /// session doesn't change.
+  List<SubAgent> _agents = const [];
+  SubAgent? _viewing;
+
   late AppState _app;
 
   @override
@@ -219,13 +225,38 @@ class _TerminalTabState extends State<TerminalTab>
     }
   }
 
+  void _viewAgent(SubAgent? a) {
+    if (a?.id == _viewing?.id) return;
+    setState(() {
+      _viewing = a;
+      _transcriptVersion = null;
+      _messages = const [];
+    });
+    _refreshTranscript();
+  }
+
   Future<void> _refreshTranscript() async {
+    final viewing = _viewing;
     try {
-      final r = await _app.client.transcript(
-        widget.surface.id,
-        since: _transcriptVersion,
-      );
-      if (!mounted) return;
+      final Map<String, dynamic> r;
+      try {
+        r = await _app.client.transcript(
+          widget.surface.id,
+          since: _transcriptVersion,
+          agent: viewing?.id,
+        );
+      } on BridgeException catch (e) {
+        // The subagent's file is gone: back to the main conversation.
+        if (e.status == 404 && viewing != null && viewing == _viewing) {
+          _viewAgent(null);
+          return;
+        }
+        rethrow;
+      }
+      // Switched to another conversation meanwhile: that fetch wins.
+      if (!mounted || viewing != _viewing) return;
+      final agents = SubAgent.listFrom(r['agents']);
+      if (!_sameAgents(agents, _agents)) setState(() => _agents = agents);
       if (r['available'] != true) {
         _app.transcripts[widget.surface.id] = (
           available: false,
@@ -248,11 +279,13 @@ class _TerminalTabState extends State<TerminalTab>
           .map((m) => TranscriptMessage.fromJson((m as Map).cast()))
           .toList();
       final version = r['version'] as String?;
-      _app.transcripts[widget.surface.id] = (
-        available: true,
-        messages: list,
-        version: version,
-      );
+      if (viewing == null) {
+        _app.transcripts[widget.surface.id] = (
+          available: true,
+          messages: list,
+          version: version,
+        );
+      }
       setState(() {
         _hasTranscript = true;
         _transcriptKnown = true;
@@ -266,6 +299,10 @@ class _TerminalTabState extends State<TerminalTab>
       }
     }
   }
+
+  static bool _sameAgents(List<SubAgent> a, List<SubAgent> b) =>
+      a.length == b.length &&
+      [for (var i = 0; i < a.length; i++) a[i].id == b[i].id].every((x) => x);
 
   bool get _awaitingHuman {
     final s = _inputState;
@@ -430,9 +467,100 @@ class _TerminalTabState extends State<TerminalTab>
     final grid = _grid;
     return Column(
       children: [
-        Expanded(child: ChatView(messages: _messages!)),
+        if (_agents.isNotEmpty || _viewing != null) _agentBar(theme),
+        Expanded(
+          child: ChatView(
+            key: ValueKey(_viewing?.id ?? ''),
+            messages: _messages!,
+          ),
+        ),
         if (grid != null) _liveArea(theme, grid, size),
       ],
+    );
+  }
+
+  /// Chips to switch the chat between the session and its running subagents.
+  /// One that finished stays while you look at it.
+  Widget _agentBar(ThemeController theme) {
+    final viewing = _viewing;
+    final agents = [
+      ..._agents,
+      if (viewing != null && !_agents.any((a) => a.id == viewing.id)) viewing,
+    ];
+    Widget chip(
+      String label,
+      String detail,
+      bool selected,
+      VoidCallback onTap, {
+      bool done = false,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 240),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: selected ? theme.surfaceHigh : Colors.transparent,
+              border: Border.all(
+                color: selected ? theme.divider : Colors.transparent,
+              ),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  done ? Icons.check_circle_outline : Icons.circle,
+                  size: done ? 12 : 7,
+                  color: done ? theme.success : theme.muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? theme.fg : theme.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (detail.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: theme.muted, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        children: [
+          chip('main', '', viewing == null, () => _viewAgent(null)),
+          for (final a in agents)
+            chip(
+              a.name,
+              a.description,
+              viewing?.id == a.id,
+              () => _viewAgent(a),
+              done: !_agents.any((x) => x.id == a.id),
+            ),
+        ],
+      ),
     );
   }
 

@@ -646,3 +646,26 @@ class TranscriptMessage {
         error: j['error'] == true,
       );
 }
+
+/// A running subagent of a Claude Code session, from the bridge's
+/// /transcript, like the list Claude shows while it waits for them.
+class SubAgent {
+  const SubAgent({required this.id, required this.name, this.description = ''});
+
+  final String id;
+
+  /// The agent's type or name, e.g. "build-qa".
+  final String name;
+  final String description;
+
+  factory SubAgent.fromJson(Map<String, dynamic> j) => SubAgent(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? 'agent',
+    description: j['description'] as String? ?? '',
+  );
+
+  static List<SubAgent> listFrom(Object? json) => [
+    for (final a in (json as List? ?? const []))
+      if (a is Map) SubAgent.fromJson(a.cast()),
+  ].where((a) => a.id.isNotEmpty).toList();
+}

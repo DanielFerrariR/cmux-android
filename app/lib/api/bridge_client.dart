@@ -313,14 +313,16 @@ class BridgeClient {
   // Markdown / browser / snapshots ----------------------------------------------
 
   /// The agent conversation running in a terminal ({available, version,
-  /// messages} or {unchanged: true} when [since] is still current).
+  /// messages, agents} or {unchanged: true} when [since] is still current).
+  /// With [agent], the conversation of that subagent of the session.
   Future<Map<String, dynamic>> transcript(
     String surfaceId, {
     String? since,
+    String? agent,
   }) async {
     final r = await _get(
       '/transcript',
-      query: {'surface_id': surfaceId, 'since': ?since},
+      query: {'surface_id': surfaceId, 'since': ?since, 'agent': ?agent},
     );
     return (r as Map).cast<String, dynamic>();
   }
