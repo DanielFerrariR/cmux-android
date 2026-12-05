@@ -205,6 +205,7 @@ class ThemeController extends ChangeNotifier {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surfaceHigh,
         contentTextStyle: TextStyle(color: fg),
+        actionTextColor: accent,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
