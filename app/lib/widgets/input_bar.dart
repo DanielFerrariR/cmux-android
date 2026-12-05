@@ -200,15 +200,39 @@ class _InputBarState extends State<InputBar> {
       } else {
         await _app.client.sendText(widget.surfaceId, text);
       }
-      if (pressEnter) {
-        await Future.delayed(const Duration(milliseconds: 60));
-        await _app.client.sendKey(widget.surfaceId, 'enter');
-      }
     });
+    // The text is in the terminal now, so the draft goes (unless more was
+    // typed meanwhile) even if Enter then fails: sending it again would type
+    // it twice.
+    if (ok && mounted && _ctl.text == text) _ctl.clear();
+    if (ok && pressEnter) {
+      await Future.delayed(const Duration(milliseconds: 60));
+      await _pressEnterAfterText();
+    }
     if (!mounted) return;
     setState(() => _sending = false);
-    // Unless more was typed meanwhile.
-    if (ok && _ctl.text == text) _ctl.clear();
+  }
+
+  /// Presses Enter after a message's text went through; if that fails, the
+  /// user can retry just the key.
+  Future<void> _pressEnterAfterText() async {
+    try {
+      await _app.client.sendKey(widget.surfaceId, 'enter');
+      _app.noteInput(widget.surfaceId);
+      widget.onSent?.call();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Text sent, but Enter failed: $e'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: 'Press Enter',
+            onPressed: () => _sendKey('enter'),
+          ),
+        ),
+      );
+    }
   }
 
   // A single typed char while Ctrl/Alt is armed becomes a chord.
