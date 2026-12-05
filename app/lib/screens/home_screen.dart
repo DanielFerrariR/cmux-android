@@ -95,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             Expanded(
               child: Text(
-                ws?.title ?? 'cmux',
+                ws?.title ?? 'Shannon',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -595,7 +595,7 @@ class _SidebarState extends State<_Sidebar> {
               child: Row(
                 children: [
                   Text(
-                    'cmux',
+                    'shannon',
                     style: TextStyle(
                       fontFamily: kMonoFont,
                       fontFamilyFallback: kMonoFallback,

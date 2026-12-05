@@ -112,7 +112,7 @@ class CmuxAppState extends State<CmuxApp> {
           final app = _app;
           return MaterialApp(
             navigatorKey: _navKey,
-            title: 'cmux',
+            title: 'Shannon',
             debugShowCheckedModeBanner: false,
             theme: widget.theme.themeData,
             builder: (context, child) =>

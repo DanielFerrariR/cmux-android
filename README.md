@@ -1,9 +1,10 @@
-# cmux for Android
+# Shannon
 
-An **unofficial** Android client for [cmux](https://cmux.com), the macOS terminal for coding agents.
-It connects to the cmux on your Mac **over Tailscale only**, so you can follow and drive your agents from your phone.
+**Claude Code on your Android phone, built around [cmux](https://cmux.com).** Shannon connects to the cmux on your Mac **over Tailscale only**. You follow Claude's conversations as a native chat, answer its questions with a tap, and drive your terminals, markdown and browser tabs from your phone.
 
-> Not affiliated with or endorsed by manaflow / cmux. "cmux" is used here only to describe what this client talks to.
+The name nods to Claude Shannon, the father of information theory, who also designed relay circuits.
+
+> Shannon is an independent, unofficial project. It is not affiliated with or endorsed by Anthropic or manaflow (cmux). "Claude", "Claude Code" and "cmux" are used here only to describe what it works with.
 
 <table>
 <tr>
@@ -76,8 +77,8 @@ Security model:
 Requirements: cmux, Tailscale (connected), Node 18 or newer.
 
 ```sh
-git clone https://github.com/DanielFerrariR/cmux-android.git
-cd cmux-android
+git clone https://github.com/DanielFerrariR/shannon.git
+cd shannon
 bridge/install.sh
 ```
 
@@ -106,9 +107,9 @@ Logs are in `~/Library/Logs/cmux-bridge/bridge.log`.
 
 ### 2. Phone
 1. Install Tailscale and sign in to the same tailnet.
-2. Install `cmux.apk`, either from Releases or by building it yourself (below).
+2. Install `shannon-vX.Y.Z.apk`, either from Releases or by building it yourself (below).
 3. Open the app and tap **Scan setup QR**, or type the Mac's Tailscale name or IP and the token.
-4. Allow notifications, and exempt cmux from battery optimization so alerts keep arriving.
+4. Allow notifications, and exempt Shannon from battery optimization so alerts keep arriving.
 
 ## Build the APK
 

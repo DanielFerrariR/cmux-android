@@ -35,9 +35,9 @@ class NotifyService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: _serviceChannelId,
-        channelName: 'cmux connection',
+        channelName: 'Connection',
         channelDescription:
-            'Keeps cmux connected so agent notifications arrive.',
+            'Keeps Shannon connected to your Mac so agent notifications arrive.',
         channelImportance: NotificationChannelImportance.MIN,
         priority: NotificationPriority.MIN,
         onlyAlertOnce: true,
@@ -86,7 +86,7 @@ class NotifyService {
       const AndroidNotificationChannel(
         channelId,
         'Agent notifications',
-        description: 'cmux notifications: agent finished, needs input, etc.',
+        description: 'Agent finished, needs input, etc.',
         importance: Importance.high,
       ),
     );
@@ -123,7 +123,7 @@ class NotifyService {
     await FlutterForegroundTask.startService(
       serviceId: 7799,
       serviceTypes: [ForegroundServiceTypes.remoteMessaging],
-      notificationTitle: 'cmux',
+      notificationTitle: 'Shannon',
       notificationText: 'Connected for notifications',
       notificationIcon: _serviceIcon,
       callback: notifyServiceStartCallback,
@@ -146,7 +146,7 @@ class NotifyService {
         0x7fffffff;
     await plugin.show(
       id: id,
-      title: title?.isNotEmpty == true ? title : 'cmux',
+      title: title?.isNotEmpty == true ? title : 'Shannon',
       body: [
         if (body.isNotEmpty) body,
         if (tab != null && tab.isNotEmpty) tab,

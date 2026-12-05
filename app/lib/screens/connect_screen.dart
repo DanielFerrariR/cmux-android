@@ -93,7 +93,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           children: [
             Text(
-              'cmux',
+              'shannon',
               style: TextStyle(
                 fontFamily: kMonoFont,
                 fontFamilyFallback: kMonoFallback,
@@ -104,7 +104,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Connect to the cmux on your Mac over Tailscale.',
+              'Claude Code on your phone, through the cmux on your Mac, over Tailscale.',
               style: TextStyle(color: t.muted),
             ),
             const SizedBox(height: 28),
