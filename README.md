@@ -5,6 +5,16 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 
 > Not affiliated with or endorsed by manaflow / cmux. "cmux" is used here only to describe what this client talks to.
 
+<p align="center">
+  <img src="docs/demo.gif" width="320" alt="Sending Claude Code a task from the phone, answering its question with a tap, then viewing the result, a markdown tab, a terminal and a browser tab">
+</p>
+
+| Claude asks, you tap | The result, laid out for the phone | Terminals, re-wrapped |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/question.png" width="250" alt="Claude Code asking a question, with reply chips"> | <img src="docs/screenshots/chat.png" width="250" alt="Claude Code's answer as a native chat"> | <img src="docs/screenshots/terminal.png" width="250" alt="A terminal tab running npm test"> |
+| **Markdown tabs** | **Browser tabs** | **Notifications** |
+| <img src="docs/screenshots/readme.png" width="250" alt="A markdown tab rendered natively"> | <img src="docs/screenshots/browser.png" width="250" alt="A phone-sized copy of a browser tab"> | <img src="docs/screenshots/notification.png" width="250" alt="A Claude finished notification on Android"> |
+
 ## What it does
 
 - **Sidebar like cmux's.** Workspace cards show the title, color, agent status ("Claude · Running", "Needs input"), git branch with a dirty marker, PR, ports and the latest message. They also show unread badges and a small monitor icon on the workspace open on the Mac. Groups show as folders with their workspaces indented under them. Like cmux, only the selected workspace is filled.
@@ -111,7 +121,7 @@ EOF
 
 ## Releases
 
-Every push to `main` (except changes to Markdown files only) runs `.github/workflows/release.yml`. It does three things:
+Every push to `main` (unless it only changes Markdown files or `docs/`) runs `.github/workflows/release.yml`. It does three things:
 
 1. Analyzes the app and runs the tests.
 2. Builds a signed APK.
