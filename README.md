@@ -76,7 +76,7 @@ Security model:
 ## Setup
 
 ### 1. Mac
-Requirements: cmux, Tailscale (connected), Node 18 or newer.
+Requirements: cmux, Tailscale (connected), Node 18 or newer (22 or newer for browser tabs).
 
 ```sh
 git clone https://github.com/DanielFerrariR/shannon.git

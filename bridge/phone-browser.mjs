@@ -92,6 +92,12 @@ export class PhoneBrowser {
     if (this.cdp && !this.cdp.closed) return this.cdp;
     if (this.starting) return this.starting;
     this.starting = (async () => {
+      if (typeof WebSocket !== 'function') {
+        throw Object.assign(
+          new Error(`Browser tabs need Node 22 or newer on the Mac (the bridge runs Node ${process.versions.node})`),
+          { status: 501 },
+        );
+      }
       const bin = chromePath();
       if (!bin) throw Object.assign(new Error('Google Chrome is not installed on the Mac'), { status: 501 });
       fs.mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
