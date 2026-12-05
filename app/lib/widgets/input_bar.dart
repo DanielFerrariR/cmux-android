@@ -11,39 +11,48 @@ import '../theme.dart';
 
 /// A key on the extra-keys bar. [key] is a `surface.send_key` name.
 class _ExtraKey {
-  const _ExtraKey(this.label, {this.key, this.modifier, this.tooltip});
+  const _ExtraKey(
+    this.label, {
+    this.key,
+    this.modifier,
+    this.tooltip,
+    this.icon,
+  });
   final String label;
+  final IconData? icon; // drawn instead of a glyph the mono font renders small
   final String? key;
   final String? modifier; // ctrl | alt
   final String? tooltip;
 }
 
 const _keys = <_ExtraKey>[
+  // First screen: interrupt, mode, then what answering a menu needs
+  // (↑ ↓ ↵) and ^C; text-editing keys come after.
   _ExtraKey('Esc', key: 'escape'),
-  _ExtraKey('Tab', key: 'tab'),
   _ExtraKey(
     '⇧Tab',
     key: 'shift+tab',
     tooltip: 'Shift+Tab (cycle Claude Code mode)',
   ),
-  _ExtraKey('Ctrl', modifier: 'ctrl'),
-  _ExtraKey('Alt', modifier: 'alt'),
   _ExtraKey('↑', key: 'up'),
   _ExtraKey('↓', key: 'down'),
+  _ExtraKey('', key: 'enter', tooltip: 'Enter', icon: Icons.keyboard_return),
+  _ExtraKey('^C', key: 'ctrl+c', tooltip: 'Ctrl+C'),
+  _ExtraKey('Tab', key: 'tab'),
+  _ExtraKey('Ctrl', modifier: 'ctrl'),
+  _ExtraKey('Alt', modifier: 'alt'),
   _ExtraKey('←', key: 'left'),
   _ExtraKey('→', key: 'right'),
-  _ExtraKey('^C', key: 'ctrl+c', tooltip: 'Ctrl+C'),
+  _ExtraKey('^R', key: 'ctrl+r', tooltip: 'Ctrl+R'),
+  _ExtraKey('^L', key: 'ctrl+l', tooltip: 'Ctrl+L'),
   _ExtraKey('^D', key: 'ctrl+d', tooltip: 'Ctrl+D'),
   _ExtraKey('^Z', key: 'ctrl+z', tooltip: 'Ctrl+Z'),
-  _ExtraKey('^L', key: 'ctrl+l', tooltip: 'Ctrl+L'),
-  _ExtraKey('^R', key: 'ctrl+r', tooltip: 'Ctrl+R'),
   _ExtraKey('Home', key: 'home'),
   _ExtraKey('End', key: 'end'),
   _ExtraKey('PgUp', key: 'pageup'),
   _ExtraKey('PgDn', key: 'pagedown'),
   _ExtraKey('⌫', key: 'backspace'),
   _ExtraKey('Del', key: 'delete'),
-  _ExtraKey('↵', key: 'enter', tooltip: 'Enter'),
 ];
 
 /// Built-in slash commands for coding agents (Claude Code, Codex...).
@@ -433,6 +442,7 @@ class _InputBarState extends State<InputBar> {
             _keyButton(
               theme,
               label: k.label,
+              icon: k.icon,
               active:
                   (k.modifier == 'ctrl' && _ctrl) ||
                   (k.modifier == 'alt' && _alt),
@@ -478,19 +488,23 @@ class _InputBarState extends State<InputBar> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(icon, size: 15, color: active ? theme.accent : theme.fg),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: kMonoFont,
-                  fontFamilyFallback: kMonoFallback,
-                  fontSize: 13,
+              if (icon != null)
+                Icon(
+                  icon,
+                  size: label.isEmpty ? 17 : 15,
                   color: active ? theme.accent : theme.fg,
                 ),
-              ),
+              if (icon != null && label.isNotEmpty) const SizedBox(width: 4),
+              if (label.isNotEmpty)
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: kMonoFont,
+                    fontFamilyFallback: kMonoFallback,
+                    fontSize: 13,
+                    color: active ? theme.accent : theme.fg,
+                  ),
+                ),
             ],
           ),
         ),
