@@ -87,57 +87,8 @@ ensure_socket_password() {
 set_socket_password_mode() {
   local cmux="$1"
   mkdir -p "$(dirname "$CMUX_JSON")"
-  if [ -f "$CMUX_JSON" ]; then
-    cp "$CMUX_JSON" "$CMUX_JSON.bak.$(date +%Y%m%d-%H%M%S)"
-  else
-    echo '{}' > "$CMUX_JSON"
-  fi
-  /usr/bin/python3 - "$CMUX_JSON" <<'PY'
-import json, re, sys
-path = sys.argv[1]
-src = open(path).read()
-
-def strip_jsonc(t):
-    out, i, n, in_str = [], 0, len(t), False
-    while i < n:
-        c = t[i]
-        if in_str:
-            out.append(c)
-            if c == "\\" and i + 1 < n: out.append(t[i + 1]); i += 2; continue
-            if c == '"': in_str = False
-            i += 1; continue
-        if c == '"': in_str = True; out.append(c); i += 1; continue
-        if t.startswith("//", i):
-            j = t.find("\n", i); i = n if j < 0 else j; continue
-        if t.startswith("/*", i):
-            j = t.find("*/", i + 2); i = n if j < 0 else j + 2; continue
-        out.append(c); i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
-
-try:
-    data = json.loads(strip_jsonc(src) or "{}")
-except json.JSONDecodeError as e:
-    sys.exit(f"could not parse {path} ({e}); set automation.socketControlMode to \"password\" by hand")
-auto = data.get("automation")
-if isinstance(auto, dict) and auto.get("socketControlMode") == "password":
-    sys.exit(0)
-lines = src.split("\n")
-live = lambda l: not l.lstrip().startswith("//")
-if auto is None:
-    k = next(i for i, l in enumerate(lines) if live(l) and "{" in l)
-    lines.insert(k + 1, '  "automation": { "socketControlMode": "password" },')
-else:
-    k = next((i for i, l in enumerate(lines) if live(l) and re.search(r'"socketControlMode"\s*:', l)), None)
-    if k is not None:
-        lines[k] = re.sub(r'("socketControlMode"\s*:\s*)"[^"]*"', r'\1"password"', lines[k])
-    else:
-        k = next(i for i, l in enumerate(lines) if live(l) and re.search(r'"automation"\s*:\s*\{', l))
-        lines[k] = re.sub(r'("automation"\s*:\s*\{)', r'\1 "socketControlMode": "password",', lines[k], count=1)
-out = "\n".join(lines)
-d = json.loads(strip_jsonc(out))
-assert d["automation"]["socketControlMode"] == "password", "edit failed"
-open(path, "w").write(out)
-PY
+  if [ -f "$CMUX_JSON" ]; then cp "$CMUX_JSON" "$CMUX_JSON.bak.$(date +%Y%m%d-%H%M%S)"; fi
+  /usr/bin/python3 "$HERE/cmux_json.py" "$CMUX_JSON"
   "$cmux" reload-config >/dev/null 2>&1 || true
 }
 
