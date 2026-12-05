@@ -8,25 +8,165 @@ import '../theme.dart';
 
 /// A Claude Code conversation rendered natively for the phone's width, from
 /// the session transcript, so the Mac terminal keeps its own size.
-class ChatView extends StatelessWidget {
+///
+/// At the bottom it follows new messages. Scrolled up, it holds still while
+/// you read: new messages go below, out of view, and a button jumps to them.
+class ChatView extends StatefulWidget {
   const ChatView({super.key, required this.messages, this.fontSize = 13});
 
   final List<TranscriptMessage> messages;
   final double fontSize;
 
   @override
+  State<ChatView> createState() => _ChatViewState();
+}
+
+class _ChatViewState extends State<ChatView> {
+  final _scroll = ScrollController();
+  final _centerKey = UniqueKey();
+
+  /// Messages before this index sit in the list anchored at the bottom; the
+  /// ones after it arrived while you were reading, and go below them. Null
+  /// while following the bottom.
+  int? _pivot;
+  double? _height;
+
+  bool get _following => _pivot == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    // Re-anchoring waits for a fling to end, so listen for that too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) {
+        _scroll.position.isScrollingNotifier.addListener(_onScroll);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final p = _scroll.position;
+    final atBottom = p.pixels <= p.minScrollExtent + 24;
+    if (_following && !atBottom) {
+      setState(() => _pivot = widget.messages.length);
+    } else if (!_following && atBottom && !p.isScrollingNotifier.value) {
+      // Back at the bottom: everything joins the anchored list again. Shift
+      // the offset by what was below, so nothing moves on screen.
+      p.correctPixels(p.pixels - p.minScrollExtent);
+      setState(() => _pivot = null);
+    }
+  }
+
+  void _jumpToBottom() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(
+      _scroll.position.minScrollExtent,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = CmuxTheme.of(context);
-    final sheet = chatMarkdownSheet(context, t, fontSize);
-    return ListView.builder(
-      reverse: true, // newest at the bottom, like the terminal
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      itemCount: messages.length,
-      itemBuilder: (context, i) {
-        final m = messages[messages.length - 1 - i];
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: _message(context, t, sheet, m),
+    final sheet = chatMarkdownSheet(context, t, widget.fontSize);
+    final messages = widget.messages;
+    // The transcript can also shrink (compaction, a new session).
+    if (_pivot != null && _pivot! > messages.length) _pivot = messages.length;
+    final pivot = _pivot ?? messages.length;
+    final newer = messages.length - pivot;
+
+    Widget item(int index) => Padding(
+      key: ValueKey(index),
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: _message(context, t, sheet, messages[index]),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The live area under the chat grows and shrinks; anchored at the
+        // bottom, that would move what you're reading. Make up for it.
+        final h = constraints.maxHeight;
+        final old = _height;
+        _height = h;
+        if (old != null && old != h && !_following) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_scroll.hasClients) {
+              final p = _scroll.position;
+              p.correctPixels(p.pixels + (old - h));
+              p.notifyListeners();
+            }
+          });
+        }
+        return Stack(
+          children: [
+            CustomScrollView(
+              controller: _scroll,
+              reverse: true, // newest at the bottom, like the terminal
+              center: _centerKey,
+              slivers: [
+                // Below the anchor: messages that came in while reading.
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => item(pivot + i),
+                      childCount: newer,
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  key: _centerKey,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => item(pivot - 1 - i),
+                      childCount: pivot,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (!_following)
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: Material(
+                  color: t.surfaceHigh,
+                  shape: StadiumBorder(side: BorderSide(color: t.divider)),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: _jumpToBottom,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_downward, size: 16, color: t.fg),
+                          if (newer > 0) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              newer == 1 ? '1 new' : '$newer new',
+                              style: TextStyle(color: t.fg, fontSize: 12),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );
@@ -41,7 +181,7 @@ class ChatView extends StatelessWidget {
     final mono = TextStyle(
       fontFamily: kMonoFont,
       fontFamilyFallback: kMonoFallback,
-      fontSize: fontSize,
+      fontSize: widget.fontSize,
       height: 1.4,
     );
     switch (m.role) {
@@ -90,7 +230,7 @@ class ChatView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 m.text,
-                style: mono.copyWith(color: t.muted, fontSize: fontSize - 2),
+                style: mono.copyWith(color: t.muted, fontSize: widget.fontSize - 2),
               ),
             ),
             Expanded(child: Divider(color: t.divider)),
