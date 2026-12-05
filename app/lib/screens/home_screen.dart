@@ -324,6 +324,7 @@ class _TabStripState extends State<_TabStrip> {
   ) {
     final key = _keys.putIfAbsent(s.id, () => GlobalKey());
     final agent = ws.agentFor(s.id);
+    final unread = (app.state?.unreadForSurface(s.id) ?? 0) > 0;
     return Padding(
       key: key,
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
@@ -337,8 +338,6 @@ class _TabStripState extends State<_TabStrip> {
           decoration: BoxDecoration(
             color: selected ? t.surfaceHigh : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            // No ring or dot, like cmux: the sidebar card says what needs
-            // you.
             border: Border.all(
               color: selected ? t.divider : Colors.transparent,
             ),
@@ -347,7 +346,7 @@ class _TabStripState extends State<_TabStrip> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Like cmux: a Claude tab shows Claude's mark instead of the
-              // terminal icon, and nothing else sits beside the title.
+              // terminal icon.
               if (agent?.agentSource?.toLowerCase().contains('claude') ?? false)
                 const ClaudeMark(size: 14)
               else
@@ -370,6 +369,20 @@ class _TabStripState extends State<_TabStrip> {
                   ),
                 ),
               ),
+              // On the Mac, a pane with unread notifications gets a ring, and
+              // the panes sit side by side. The phone shows one tab at a time,
+              // so the tab carries a dot in the ring's color until it is read.
+              if (unread) ...[
+                const SizedBox(width: 6),
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: t.flash,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
