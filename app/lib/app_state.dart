@@ -41,6 +41,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   >
   transcripts = {};
 
+  /// Whether agent tabs (Claude Code) show the conversation as a chat, from
+  /// the session transcript. Off, they are plain terminals, which Fit to
+  /// phone can size to the phone. Saved on the phone; on by default.
+  bool agentConversations = true;
+  void setAgentConversations(bool on) {
+    agentConversations = on;
+    notifyListeners();
+    SharedPreferences.getInstance().then(
+      (p) => p.setBool('agent_conversations', on),
+    );
+  }
+
   /// Terminal tabs the user fits to the phone: while one is on screen, the
   /// Mac terminal is sized to the phone. Off by default.
   final Set<String> _fitToPhone = {};
@@ -92,6 +104,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     selectedWorkspaceId ??= prefs.getString('sel_workspace');
     selectedSurfaceId ??= prefs.getString('sel_surface');
+    final conversations = prefs.getBool('agent_conversations') ?? true;
+    if (conversations != agentConversations) {
+      agentConversations = conversations;
+      notifyListeners();
+    }
     refresh();
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) {

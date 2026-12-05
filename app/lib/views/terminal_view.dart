@@ -300,10 +300,12 @@ class _TerminalTabState extends State<TerminalTab>
     final app = AppStateScope.of(context);
     final agent = app.selectedWorkspace?.agentFor(widget.surface.id);
     final bg = _grid?.background ?? theme.bg;
-    final showChat = _hasTranscript && _messages != null;
+    final showChat =
+        app.agentConversations && _hasTranscript && _messages != null;
     // An agent tab whose conversation we haven't checked yet: wait for it
     // instead of showing the raw terminal for a moment.
-    final waitForChat = agent != null && !_transcriptKnown;
+    final waitForChat =
+        app.agentConversations && agent != null && !_transcriptKnown;
 
     return Column(
       children: [

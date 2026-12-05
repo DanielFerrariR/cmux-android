@@ -400,7 +400,9 @@ Future<void> showTabActions(
           ),
           // Not for a tab showing Claude's conversation: that is laid out
           // for the phone already.
-          if (s.isTerminal && app.transcripts[s.id]?.available != true)
+          if (s.isTerminal &&
+              (!app.agentConversations ||
+                  app.transcripts[s.id]?.available != true))
             SwitchListTile(
               secondary: const Icon(Icons.fit_screen),
               value: app.fitToPhone(s.id),

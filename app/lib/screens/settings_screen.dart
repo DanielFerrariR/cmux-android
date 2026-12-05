@@ -78,6 +78,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _notifications ?? false,
             onChanged: _notifications == null ? null : _setNotifications,
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.forum_outlined),
+            title: const Text('Agent conversations'),
+            subtitle: const Text(
+              'Show Claude Code tabs as a chat laid out for the phone. Off, '
+              'they show the terminal itself; turn on Fit to phone in a '
+              'tab\'s menu to size it to the phone.',
+            ),
+            value: app.agentConversations,
+            onChanged: app.setAgentConversations,
+          ),
           ListTile(
             leading: const Icon(Icons.battery_saver_outlined),
             title: const Text('Allow running in background'),

@@ -12,6 +12,7 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 - **Laid out for the phone, without touching the Mac.** Your Mac terminals keep their size and formatting:
   - **Claude Code tabs** show the conversation as a native chat built from the session transcript. Markdown is laid out for the phone's width, tables are stacked like Claude does on a narrow terminal, and tool calls are compact one-liners. Under the conversation, the live part of Claude's screen (spinner, tips, context left, mode line) is shown; when Claude asks something (a permission or a menu), the live prompt appears there with quick-reply chips.
   - **Other terminals** show cmux's own render grid (exact colors, bold/italic/underline, cursor, scrollback) re-wrapped to the phone: paragraphs are re-joined and wrapped at word boundaries, and rule lines are cut to fit. Pinch to change the font size.
+  - **Agent conversations** (Settings, on by default) turns the chat view of Claude Code tabs on or off. Off, they show the terminal itself, like any other tab.
   - **Fit to phone** (long-press a terminal tab) sizes the Mac terminal to the phone while you view that tab, so the shell and programs such as vim or htop lay themselves out for the phone. The terminal is narrow on the Mac meanwhile, and gets its size back when you leave the tab, background the app, or turn it off. Off by default.
 - **The app follows your cmux theme live.** Change the theme on the Mac and the phone re-themes within a second.
 - **Typing on a phone keyboard.**
