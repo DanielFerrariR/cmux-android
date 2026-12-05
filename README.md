@@ -5,9 +5,23 @@ It connects to the cmux on your Mac **over Tailscale only**, so you can follow a
 
 > Not affiliated with or endorsed by manaflow / cmux. "cmux" is used here only to describe what this client talks to.
 
-<p align="center">
-  <img src="docs/demo.gif" width="320" alt="Sending Claude Code a task from the phone, answering its question with a tap, then viewing the result, a markdown tab, a terminal and a browser tab">
-</p>
+<table>
+<tr>
+<td width="300"><img src="docs/demo.gif" width="300" alt="Sending Claude Code a task from the phone, answering its question with a tap, then viewing the result, a markdown tab, a terminal and a browser tab"></td>
+<td>
+
+**In this demo**, from the phone:
+
+1. Send Claude Code a task from the compose box.
+2. Claude asks a question; answer it with a tap on a reply chip.
+3. Follow Claude while it works on the Mac.
+4. Read the result, laid out for the phone.
+5. Swipe through the workspace's other tabs: a markdown file, a terminal and a browser.
+6. Get a notification when Claude finishes or needs you.
+
+</td>
+</tr>
+</table>
 
 | Claude asks, you tap | The result, laid out for the phone | Terminals, re-wrapped |
 |:---:|:---:|:---:|
