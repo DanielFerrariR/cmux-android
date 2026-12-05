@@ -64,7 +64,7 @@ print_setup() {
   echo
   if command -v qrencode >/dev/null 2>&1; then
     qrencode -t ansiutf8 "$link"
-    echo "  Scan this in the cmux Android app (Scan setup QR)."
+    echo "  Scan this in the Shannon app (Scan setup QR)."
   else
     echo "  (brew install qrencode to get a scannable QR code here)"
   fi
