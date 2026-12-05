@@ -16,7 +16,7 @@
         <!-- Status-bar icon of the connection service's notification. -->
         <meta-data
             android:name="io.github.danielferrarir.cmux.service_icon"
-            android:resource="@drawable/ic_stat_cmux" />
+            android:resource="@drawable/ic_stat_shannon" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

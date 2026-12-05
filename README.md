@@ -1,3 +1,5 @@
+<img src="docs/logo.png" width="96" align="right" alt="Shannon logo: an S drawn as a signal between two nodes">
+
 # Shannon
 
 **Claude Code on your Android phone, built around [cmux](https://cmux.com).** Shannon connects to the cmux on your Mac **over Tailscale only**. You follow Claude's conversations as a native chat, answer its questions with a tap, and drive your terminals, markdown and browser tabs from your phone.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shannon's mark: an S drawn as a signal between two nodes, sender and receiver. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54.00,77.00 L55.65,76.04 L57.27,75.08 L58.84,74.12 L60.33,73.17 L61.70,72.21 L62.94,71.25 L64.04,70.29 L64.96,69.33 L65.69,68.38 L66.22,67.42 L66.54,66.46 L66.65,65.50 L66.54,64.54 L66.22,63.58 L65.69,62.62 L64.96,61.67 L64.04,60.71 L62.94,59.75 L61.70,58.79 L60.32,57.83 L58.84,56.88 L57.27,55.92 L55.65,54.96 L54.00,54.00 L52.35,53.04 L50.73,52.08 L49.16,51.12 L47.67,50.17 L46.30,49.21 L45.06,48.25 L43.96,47.29 L43.04,46.33 L42.31,45.38 L41.78,44.42 L41.46,43.46 L41.35,42.50 L41.46,41.54 L41.78,40.58 L42.31,39.62 L43.04,38.67 L43.96,37.71 L45.06,36.75 L46.30,35.79 L47.67,34.83 L49.16,33.88 L50.73,32.92 L52.35,31.96 L54.00,31.00"
+        android:strokeColor="#FFF0965A"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFF0965A"
+        android:pathData="M47.50,77.00 a6.50,6.50 0 1,0 13.00,0 a6.50,6.50 0 1,0 -13.00,0 Z M47.50,31.00 a6.50,6.50 0 1,0 13.00,0 a6.50,6.50 0 1,0 -13.00,0 Z" />
+</vector>

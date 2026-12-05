@@ -69,7 +69,7 @@ class NotifyService {
   }) async {
     await plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@drawable/ic_stat_cmux'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_shannon'),
       ),
       onDidReceiveNotificationResponse: (r) {
         final p = r.payload;
@@ -158,7 +158,7 @@ class NotifyService {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.message,
-          icon: '@drawable/ic_stat_cmux',
+          icon: '@drawable/ic_stat_shannon',
           color: const Color(0xFF4A7BF7), // the arrow's blue
           styleInformation: BigTextStyleInformation(
             body.isEmpty ? (tab ?? '') : '$body${tab != null ? '\n$tab' : ''}',
@@ -217,6 +217,7 @@ class _EventsTaskHandler extends TaskHandler {
         _lastEvent = DateTime.now();
         if (e.event == 'hello') {
           FlutterForegroundTask.updateService(
+            notificationTitle: 'Shannon',
             notificationText: 'Connected to ${conn.host}',
           );
         } else if (e.event == 'notification') {
