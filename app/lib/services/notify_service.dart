@@ -190,6 +190,18 @@ class _EventsTaskHandler extends TaskHandler {
   /// The tab the app shows right now (null when it's in the background).
   String? _visibleSurface;
 
+  /// Notification ids already alerted (or already unread when the service
+  /// started), oldest first, so a reconnect alerts each one once.
+  final _seen = <String>{};
+  bool _seeded = false;
+
+  /// Records [id]; false if it was already seen.
+  bool _markSeen(String id) {
+    if (!_seen.add(id)) return false;
+    if (_seen.length > 500) _seen.remove(_seen.first);
+    return true;
+  }
+
   @override
   void onReceiveData(Object data) {
     if (data is Map && data.containsKey('visible_surface')) {
@@ -220,13 +232,11 @@ class _EventsTaskHandler extends TaskHandler {
             notificationTitle: 'Shannon',
             notificationText: 'Connected to ${conn.host}',
           );
+          _catchUp(conn);
         } else if (e.event == 'notification') {
-          // Like cmux, no system alert for the tab you're looking at: the
-          // app flashes it instead.
-          final sid = e.data['surface_id'];
-          if (sid == null || sid != _visibleSurface) {
-            NotifyService.show(e.data);
-          }
+          final id = e.data['id'] as String?;
+          if (id != null && !_markSeen(id)) return;
+          _alert(e.data);
           FlutterForegroundTask.sendDataToMain({'type': 'notification'});
         }
       },
@@ -234,6 +244,41 @@ class _EventsTaskHandler extends TaskHandler {
       onDone: () => _retry(conn),
       cancelOnError: true,
     );
+  }
+
+  void _alert(Map<String, dynamic> n) {
+    // Like cmux, no system alert for the tab you're looking at: the app
+    // flashes it instead.
+    final sid = n['surface_id'];
+    if (sid == null || sid != _visibleSurface) NotifyService.show(n);
+  }
+
+  /// Events sent while the stream was down are lost, so after each
+  /// (re)connect, alert the unread notifications not seen yet. The first
+  /// sync after the service starts only records them: those are old news.
+  Future<void> _catchUp(BridgeConnection conn) async {
+    final client = BridgeClient(conn);
+    try {
+      final r = await client.rpc('notification.list');
+      final list = ((r as Map)['notifications'] as List? ?? const [])
+          .whereType<Map>()
+          .map((m) => m.cast<String, dynamic>());
+      var fresh = false;
+      for (final n in list) {
+        final id = n['id'] as String?;
+        if (id == null || n['is_read'] == true || !_markSeen(id)) continue;
+        if (_seeded) {
+          _alert(n);
+          fresh = true;
+        }
+      }
+      _seeded = true;
+      if (fresh) FlutterForegroundTask.sendDataToMain({'type': 'notification'});
+    } catch (_) {
+      // The next reconnect tries again.
+    } finally {
+      client.close();
+    }
   }
 
   void _retry(BridgeConnection conn) {
