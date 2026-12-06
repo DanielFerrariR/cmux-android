@@ -128,12 +128,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             theme.updateFromJson(e.data['theme']);
             break;
           case 'notification':
-            // A notification for the tab on screen flashes it, like cmux
-            // flashes the focused pane.
-            final sid = e.data['surface_id'];
-            if (_foreground && sid is String && sid == selectedSurfaceId) {
-              flash(sid);
-            }
+            // No flash for a new one, as in cmux: its ring just appears.
+            // The flash comes when the tab's notifications are dismissed.
             refresh();
             break;
           case 'notification_state':

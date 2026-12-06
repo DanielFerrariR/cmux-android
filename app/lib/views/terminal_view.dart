@@ -36,16 +36,19 @@ class TerminalTab extends StatefulWidget {
 
 class _TerminalTabState extends State<TerminalTab>
     with SingleTickerProviderStateMixin {
-  /// cmux's pane flash: two quick blinks of a ring around the terminal.
+  /// cmux's pane flash when a pane's notifications are dismissed: the
+  /// unread ring goes, then blinks twice (timed from a screen recording:
+  /// 170 ms up, 230 ms down, a 30 ms gap, again).
   late final AnimationController _flash = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 830),
   );
   late final Animation<double> _flashOpacity = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 1),
-    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
-    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 1),
-    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 170),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 230),
+    TweenSequenceItem(tween: ConstantTween(0), weight: 30),
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 170),
+    TweenSequenceItem(tween: Tween(begin: 1, end: 0), weight: 230),
   ]).animate(_flash);
   StreamSubscription<String>? _flashSub;
 
@@ -365,7 +368,7 @@ class _TerminalTabState extends State<TerminalTab>
                     if ((e.position - at).distance < 12 &&
                         DateTime.now().difference(t0) <
                             const Duration(milliseconds: 400)) {
-                      app.dismissUnread(widget.surface.id);
+                      app.dismissUnread(widget.surface.id, flash: true);
                     }
                   },
                   child: _content(theme, bg, showChat, waitForChat),
@@ -443,15 +446,17 @@ class _TerminalTabState extends State<TerminalTab>
     return AnimatedBuilder(
       animation: _flashOpacity,
       builder: (context, _) {
-        final f = _flashOpacity.value;
-        if (!unread && f == 0) return const SizedBox.shrink();
+        // Like cmux: a steady 2pt ring while unread; during the flash the
+        // ring only blinks, at the same width.
+        final flashing = _flash.isAnimating;
+        if (!flashing && !unread) return const SizedBox.shrink();
         return Container(
           decoration: BoxDecoration(
             border: Border.all(
-              color: unread
-                  ? Color.lerp(theme.flash, theme.fg, f)!
-                  : theme.flash.withValues(alpha: f),
-              width: unread ? 2 + f : 3,
+              color: flashing
+                  ? theme.flash.withValues(alpha: _flashOpacity.value)
+                  : theme.flash,
+              width: 2,
             ),
           ),
         );
