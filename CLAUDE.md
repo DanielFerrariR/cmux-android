@@ -9,16 +9,24 @@ allowlisted slice of the cmux control socket. Public repo, MIT, unofficial.
 - `app/`: the Flutter app (Android only). `lib/api/` bridge client,
   `lib/models/`, `lib/screens/`, `lib/views/` (terminal, chat, markdown,
   browser), `lib/widgets/` (compose box, pickers). Tests in `app/test/`.
-- `bridge/`: the Mac side. `cmux-bridge.mjs` (HTTP server), `composer.mjs`
-  (pickers, uploads), `phone-browser.mjs`, `shannon-bridge` (setup CLI),
-  `cmux_json.py`. Tests next to the code.
+- `bridge/`: the Mac side. `cmux-bridge.mjs` (HTTP server and routes),
+  `allowlist.mjs` (socket methods the phone may call), `config.mjs` (flags,
+  token, tailnet check), `cmux-socket.mjs`, `transcript.mjs`,
+  `appearance.mjs`, `composer.mjs` (pickers, uploads), `phone-browser.mjs`,
+  `shannon-bridge` (setup CLI), `cmux_json.py`. Tests next to the code;
+  `bridge.test.mjs` runs the bridge against a fake cmux socket.
+- `packages/shannon_lints`: Shannon's own checks (`dart run shannon_lints`
+  in `app/`): file and function length, and the deprecated Material rule.
 - `docs/`: Play listing text and store images. `scripts/check.sh`: all checks.
 
 ## Checks
 
 - `scripts/check.sh` runs everything CI runs: bridge syntax, Python and node
   tests, oxlint; app format, `flutter analyze` (strict, infos fail),
-  `dependency_validator`, `undead` (dead code), `flutter test`.
+  `shannon_lints`, `dependency_validator`, `undead` (dead code),
+  `flutter test`; the lints package's tests.
+- Size limits (Dart and the bridge): files 800 lines, functions 120, Flutter
+  `build` 150. Split by feature rather than raising them.
 - Scoped: `cd app && flutter analyze && flutter test test/<file>`;
   `cd bridge && npm run -s check`.
 
@@ -30,14 +38,19 @@ allowlisted slice of the cmux control socket. Public repo, MIT, unofficial.
   address, needs the bearer token, forwards only allowlisted socket methods,
   never reads arbitrary files or runs arbitrary JS, and writes only to the
   uploads folder. Keep it that way; say so in the README when it changes.
-- **Homebrew installs a fixed list of bridge files** (formula in
-  `DanielFerrariR/homebrew-tap`). A new file the bridge imports must be added
-  to the formula in the same release, or the installed bridge won't start.
+- **Homebrew installs `bridge/*.mjs`** (not `*.test.mjs`), `shannon-bridge`
+  and `cmux_json.py` (formula in `DanielFerrariR/homebrew-tap`). A new
+  bridge file of another kind must be added to the formula, or the installed
+  bridge won't start.
 - **An older bridge may meet a newer app.** New endpoints need a clear
   "update the bridge" message in the app, not a raw error.
-- **Material import:** keep `package:flutter/material.dart` with its
-  `// ignore: deprecated_member_use`. `flutter_markdown_plus` needs Flutter's
-  Material types; see the comment in `lib/theme.dart`.
+- **Material:** import `package:material_ui/material_ui.dart`, never the
+  deprecated `package:flutter/material.dart`. `flutter_markdown_plus` still
+  uses the old library; `lib/widgets/legacy_material_bridge.dart` feeds it
+  our theme and is the only file allowed to silence `deprecated_member_use`
+  (`shannon_lints` enforces it). Build Markdown style sheets with
+  `MarkdownStyleSheet(...)`, not `.fromTheme`. Delete the bridge once the
+  package moves to `material_ui`.
 - **Privacy:** no servers, accounts, analytics or ads, no Google push. Data
   goes only between the phone and the user's Mac. Update `PRIVACY.md` and
   the Play Data safety form when that changes.

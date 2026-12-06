@@ -15,7 +15,9 @@ paths:
   state or navigation (see `test/terminal_rows_test.dart`).
 - **Don't keep app code alive for tests.** A helper only tests use belongs
   in the test file; `undead` fails CI otherwise.
-- **Bridge:** `node:test` files named `*.test.mjs` next to the module. Point
+- **Bridge:** `node:test` files named `*.test.mjs` next to the module. A
+  change to a route or the allowlist gets a case in `bridge.test.mjs`, which
+  runs the real bridge against a fake cmux socket. Point
   file-system code at a temp folder through its env var (for example
   `SHANNON_UPLOADS_DIR`) and import the module after setting it. Test the
   security edges: paths outside the allowed folder, unsafe names, limits.
