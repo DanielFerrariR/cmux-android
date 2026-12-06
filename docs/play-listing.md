@@ -16,7 +16,9 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 >
 > WHAT YOU CAN DO
 > • Read Claude Code sessions as a chat, and reply or send it new tasks.
-> • Answer the agent's questions with quick-reply chips (1, 2, 3, y, n, Esc, ⇧Tab), and use a / palette for slash commands and your own snippets.
+> • Answer the agent's questions with quick-reply chips (1, 2, 3, y, n, Esc, ⇧Tab).
+> • Type / to pick a slash command or skill, and @ to pick a file from the project, as on the Mac. Keep your own snippets in the / palette.
+> • Attach photos from the camera or gallery, and files: they're saved on your Mac and Claude reads them from there.
 > • Use your terminals with a full key row, and fit a terminal to the phone's screen when you need to.
 > • Read markdown tabs, rendered natively and live-reloaded.
 > • Browse a phone-sized copy of a browser tab, with taps, scrolling and typing. Localhost pages work too.
@@ -50,6 +52,15 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 
 **Graphics:** icon 512×512 (from `docs/logo.png`), feature graphic 1024×500 (to make), phone screenshots from `docs/screenshots/` (chat, question, terminal, readme, browser, notification).
 
+## Release notes
+
+Latest (1.0.20), 500 max:
+
+> • Type / for slash commands and skills, and @ for project files, as on the Mac.
+> • Attach photos (camera or gallery) and files. They're saved on your Mac for Claude to read.
+> • The jump-to-bottom button no longer stays up at the end of a chat.
+> These need the latest bridge: on the Mac, run brew upgrade shannon-bridge, then shannon-bridge restart.
+
 ## App content answers
 
 | Form | Answer |
@@ -59,7 +70,7 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 | Ads | No ads |
 | Content rating | Category "All other app types". No violence, sexual content, language, drugs or gambling. No user-to-user communication, no location sharing, no digital purchases inside the app. Yes to "web access", since browser tabs and links can show any page |
 | Target audience | 18 and over only. Not designed for children |
-| Data safety | No data collected or shared. The QR scanner is ZXing, which runs on the phone only |
+| Data safety | No data collected or shared. The QR scanner is ZXing, which runs on the phone only. Photos and files the user attaches go only to the user's own Mac (like everything else the app sends), never to the developer or a third party, so they aren't "collected" in Play's sense |
 | Government apps | No |
 | Financial features | None |
 | Health | None |
