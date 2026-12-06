@@ -106,7 +106,6 @@ ensure_socket_password() {
 set_socket_password_mode() {
   local cmux="$1"
   mkdir -p "$(dirname "$CMUX_JSON")"
-  if [ -f "$CMUX_JSON" ]; then cp "$CMUX_JSON" "$CMUX_JSON.bak.$(date +%Y%m%d-%H%M%S)"; fi
   /usr/bin/python3 "$HERE/cmux_json.py" "$CMUX_JSON"
   "$cmux" reload-config >/dev/null 2>&1 || true
 }
@@ -168,7 +167,7 @@ chmod 700 "$CONFIG_DIR"
 chmod 600 "$CONFIG_DIR/token"
 ensure_socket_password
 
-echo "Switching cmux socket access to password mode (backup of cmux.json is kept)…"
+echo "Checking that cmux lets the bridge in (password mode; cmux.json is backed up if it changes)…"
 set_socket_password_mode "$CMUX"
 
 mkdir -p "$(dirname "$PLIST")"
@@ -199,7 +198,24 @@ PLIST
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-sleep 2
-echo "The bridge is running and starts at login (logs: $LOG_DIR/bridge.log)."
-tail -n 3 "$LOG_DIR/bridge.log" 2>/dev/null || true
+
+# Wait until the bridge answers (it takes a moment to start), so the details
+# below work as soon as they're shown.
+printf "Starting the bridge"
+health=""
+host="$(tailnet_host)"
+for _ in $(seq 1 20); do
+  [ -n "$host" ] || break
+  health="$(curl -s -m 2 -H "Authorization: Bearer $(cat "$CONFIG_DIR/token")" "http://$host:$PORT/health" || true)"
+  [ -n "$health" ] && break
+  printf "."; sleep 1
+done
+echo
+case "$health" in
+  *'"cmux":true'*) echo "The bridge is running, reaches cmux, and starts at login." ;;
+  *'"ok":true'*)   echo "The bridge is running, but can't reach cmux yet. Open cmux, then run: shannon-bridge status" ;;
+  *) [ -n "$host" ] || echo "warning: Tailscale isn't connected on this Mac, so the phone can't reach it yet."
+                   echo "warning: the bridge didn't answer. Last log lines ($LOG_DIR/bridge.log):"
+                   tail -n 5 "$LOG_DIR/bridge.log" 2>/dev/null | sed 's/^/  /' || true ;;
+esac
 print_setup

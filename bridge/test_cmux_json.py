@@ -55,6 +55,18 @@ class SetPasswordMode(unittest.TestCase):
     def test_already_set(self):
         self.assertIsNone(set_password_mode('{"automation":{"socketControlMode":"password"}}'))
 
+    def test_backup_only_when_changed(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "cmux.json")
+            with open(p, "w") as f:
+                f.write('{"theme": "dark"}')
+            main(p)
+            main(p)  # already set: no second backup
+            backups = [n for n in os.listdir(d) if n.startswith("cmux.json.bak.")]
+            self.assertEqual(len(backups), 1)
+            with open(os.path.join(d, backups[0])) as f:
+                self.assertEqual(f.read(), '{"theme": "dark"}')
+
     def test_missing_file_is_created(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "cmux.json")

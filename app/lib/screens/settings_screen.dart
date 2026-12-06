@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../main.dart' show CmuxApp;
 import '../services/notify_service.dart';
 import '../theme.dart';
+import 'bridge_help_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -70,6 +71,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : (app.error ?? 'Not connected'),
             ),
           ),
+          ListTile(
+            leading: const Icon(Icons.terminal),
+            title: const Text('Mac bridge'),
+            subtitle: const Text(
+              'Commands to check it, pair again, update it or change the token',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const BridgeHelpScreen())),
+          ),
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_outlined),
             title: const Text('Agent notifications'),
@@ -94,7 +106,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.battery_saver_outlined),
             title: const Text('Allow running in background'),
             subtitle: const Text(
-              'Exempt cmux from battery optimization so Android doesn\'t stop the connection.',
+              'Exempt Shannon from battery optimization so Android doesn\'t stop the connection.',
             ),
             onTap: NotifyService.requestBatteryExemption,
           ),

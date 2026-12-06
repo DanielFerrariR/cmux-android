@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/bridge_client.dart';
 import '../api/connection.dart';
 import '../theme.dart';
+import '../widgets/command_box.dart';
+import 'bridge_help_screen.dart';
 
 /// First-run setup: where the cmux-bridge lives on the tailnet and its token.
 class ConnectScreen extends StatefulWidget {
@@ -19,7 +21,6 @@ class ConnectScreen extends StatefulWidget {
 }
 
 const _installCommand = 'brew install danielferrarir/tap/shannon-bridge';
-const _guideUrl = 'https://github.com/DanielFerrariR/shannon#setup';
 
 class _ConnectScreenState extends State<ConnectScreen> {
   late final _host = TextEditingController(text: widget.initial?.host ?? '');
@@ -155,11 +156,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
             const SizedBox(height: 8),
             Center(
               child: TextButton(
-                onPressed: () => launchUrl(
-                  Uri.parse(_guideUrl),
-                  mode: LaunchMode.externalApplication,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const BridgeHelpScreen()),
                 ),
-                child: const Text('Full setup guide and troubleshooting'),
+                child: const Text('Troubleshooting and bridge commands'),
               ),
             ),
             const SizedBox(height: 24),
@@ -243,7 +243,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 }
 
-/// One numbered setup step, with an optional link or copyable command.
+/// One numbered setup step, with optional links and a copyable command.
 class _Step extends StatelessWidget {
   const _Step({
     required this.n,
@@ -262,11 +262,6 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = CmuxTheme.of(context);
-    final mono = TextStyle(
-      fontFamily: kMonoFont,
-      fontFamilyFallback: kMonoFallback,
-      fontSize: 10.5,
-    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(
@@ -315,33 +310,7 @@ class _Step extends StatelessWidget {
                   ),
                 if (command != null) ...[
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: t.divider),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: SelectableText(command!, style: mono),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Copy',
-                          icon: const Icon(Icons.copy, size: 18),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: command!));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Copied')),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+                  CommandBox(command!),
                 ],
               ],
             ),

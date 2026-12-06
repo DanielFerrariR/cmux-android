@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../theme.dart';
 import '../views/other_views.dart';
 import '../views/terminal_view.dart';
+import 'bridge_help_screen.dart';
 import 'settings_screen.dart';
 import 'sidebar_order.dart';
 
@@ -202,6 +203,12 @@ class _EmptyState extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const SettingsScreen()),
                 ),
                 child: const Text('Connection settings'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const BridgeHelpScreen()),
+                ),
+                child: const Text('Troubleshoot'),
               ),
             ],
           ],

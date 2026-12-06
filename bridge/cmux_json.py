@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 
 ENTRY = '"automation": { "socketControlMode": "password" }'
 
@@ -120,6 +121,12 @@ def main(path):
     except (json.JSONDecodeError, ValueError) as e:
         sys.exit(f'could not edit {path} ({e}); set automation.socketControlMode to "password" by hand')
     if out is not None:
+        # Back up only when something changes, so re-running setup doesn't
+        # pile up copies.
+        if src:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            with open(f"{path}.bak.{stamp}", "w") as f:
+                f.write(src)
         with open(path, "w") as f:
             f.write(out)
 
