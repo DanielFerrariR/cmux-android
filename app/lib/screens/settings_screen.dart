@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../main.dart' show CmuxApp;
@@ -137,6 +138,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await NotifyService.stop();
               if (context.mounted) CmuxApp.of(context).forget();
             },
+          ),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy policy'),
+            subtitle: const Text('Shannon collects no data'),
+            onTap: () => launchUrl(
+              Uri.parse(
+                'https://github.com/DanielFerrariR/shannon/blob/main/PRIVACY.md',
+              ),
+              mode: LaunchMode.externalApplication,
+            ),
           ),
           const Padding(
             padding: EdgeInsets.all(16),
