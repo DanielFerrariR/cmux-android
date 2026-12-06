@@ -33,3 +33,4 @@ socket-password
 .vscode/
 node_modules/
 packages/*/.dart_tool/
+__pycache__/
