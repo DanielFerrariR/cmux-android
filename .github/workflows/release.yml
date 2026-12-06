@@ -40,10 +40,12 @@ jobs:
         with:
           fetch-depth: 0 # tags and history, for the changelog
 
+      # Android lint in release builds needs Java 21 to run (it crashes on 17
+      # with List.removeLast); the app still targets Java 17 bytecode.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
