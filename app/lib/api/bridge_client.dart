@@ -327,6 +327,49 @@ class BridgeClient {
     return (r as Map).cast<String, dynamic>();
   }
 
+  /// The compose box's "/" list ([kind] commands) or "@" list ([kind]
+  /// files) for the folder a terminal works in.
+  Future<Map<String, dynamic>> completions(
+    String surfaceId,
+    String kind,
+  ) async {
+    final r = await _get(
+      '/complete',
+      query: {'surface_id': surfaceId, 'kind': kind},
+    );
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  /// Sends an attachment to the Mac and returns where it was saved
+  /// ({path, name, size}).
+  Future<Map<String, dynamic>> upload(String name, List<int> bytes) async {
+    try {
+      final r = await _http
+          .post(
+            conn.uri('/upload', {'name': name}),
+            headers: {..._headers, 'content-type': 'application/octet-stream'},
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 120));
+      return (_decode(r) as Map).cast<String, dynamic>();
+    } on TimeoutException {
+      throw BridgeException('Upload timed out. Is Tailscale connected?');
+    } on http.ClientException catch (e) {
+      throw BridgeException('Cannot reach ${conn.label}: ${e.message}');
+    }
+  }
+
+  /// Deletes an attachment that was never sent.
+  Future<void> deleteUpload(String path) =>
+      _post('/upload/delete', {'path': path});
+
+  /// An uploaded image, for thumbnails; use with [authHeaders].
+  Uri uploadUrl(String path) => conn.uri('/upload/file', {'path': path});
+
+  Map<String, String> get authHeaders => {
+    'authorization': 'Bearer ${conn.token}',
+  };
+
   Future<Map<String, dynamic>> markdown(String surfaceId) async {
     final r = await _get('/markdown', query: {'surface_id': surfaceId});
     return (r as Map).cast<String, dynamic>();

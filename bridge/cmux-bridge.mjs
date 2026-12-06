@@ -7,6 +7,9 @@
 //   * rejects peers that are not tailnet addresses
 //   * every request needs `Authorization: Bearer <token>`
 //   * only allowlisted socket methods are forwarded; arbitrary JS / file reads are never exposed
+//   * for the compose box it lists command names and a project's file names
+//     (never contents), and keeps attachments from the phone in one uploads
+//     folder, the only place it writes (see composer.mjs)
 //
 // No dependencies: Node >= 18.
 
@@ -18,6 +21,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { PhoneBrowser } from './phone-browser.mjs';
+import * as composer from './composer.mjs';
 
 const VERSION = '0.1.0';
 const HOME = os.homedir();
@@ -738,6 +742,62 @@ function subagentFile(t, agentId) {
 
 /** The conversation in a terminal: the Claude session's own, or with [agent],
  * one of its subagents'. Always lists the running subagents. */
+/**
+ * The folder a terminal works in: its Claude session's cwd when one is
+ * running there, else its workspace's directory.
+ */
+async function surfaceCwd(surfaceId) {
+  const found = await findSurface(surfaceId);
+  if (!found || found.surface.kind !== 'terminal') throw httpError(404, 'terminal not found');
+  try {
+    const data = JSON.parse(fs.readFileSync(CLAUDE_SESSIONS_FILE, 'utf8'));
+    const want = String(found.surface.surface_id || surfaceId).toUpperCase();
+    const active = Object.entries(data.activeSessionsBySurface || {}).find(([k]) => k.toUpperCase() === want)?.[1];
+    const sessionId = typeof active === 'string' ? active : active?.sessionId;
+    const cwd = sessionId ? data.sessions?.[sessionId]?.cwd : null;
+    if (typeof cwd === 'string' && path.isAbsolute(cwd)) return cwd;
+  } catch {
+    /* fall back to the terminal's directory */
+  }
+  // Only workspaces report a directory: the focused terminal's.
+  const cwd = found.surface.current_directory || found.ws.current_directory;
+  return typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : null;
+}
+
+// Lists change rarely and the phone asks each time a picker opens.
+const completionCache = new Map();
+
+async function completions(surfaceId, kind) {
+  const cwd = await surfaceCwd(surfaceId);
+  const key = `${kind}:${cwd}`;
+  const hit = completionCache.get(key);
+  if (hit && Date.now() - hit.at < 15000) return hit.value;
+  let value;
+  if (kind === 'commands') value = { cwd, commands: composer.listCommands(cwd) };
+  else if (kind === 'files') value = { cwd, ...composer.listFiles(cwd) };
+  else throw httpError(400, 'kind must be commands or files');
+  completionCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(httpError(413, `file too large (limit ${Math.round(limit / 1048576)} MB)`));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 async function readTranscript(surfaceId, since, agent) {
   const found = await findSurface(surfaceId);
   if (!found || found.surface.kind !== 'terminal') throw httpError(404, 'terminal not found');
@@ -1133,6 +1193,36 @@ async function route(req, res) {
     return sendJson(res, 200, { ok: true, result: await readTranscript(sid, url.searchParams.get('since'), url.searchParams.get('agent')) });
   }
 
+  if (p === '/complete' && req.method === 'GET') {
+    const sid = url.searchParams.get('surface_id');
+    if (!sid) throw httpError(400, 'surface_id required');
+    return sendJson(res, 200, { ok: true, result: await completions(sid, url.searchParams.get('kind')) });
+  }
+
+  // Attachments from the phone: the body is the file itself.
+  if (p === '/upload' && req.method === 'POST') {
+    const data = await readRaw(req, composer.UPLOAD_LIMIT);
+    if (!data.length) throw httpError(400, 'empty file');
+    const saved = composer.saveUpload(url.searchParams.get('name'), data);
+    log(`upload: ${saved.name} (${saved.size} bytes)`);
+    return sendJson(res, 200, { ok: true, result: saved });
+  }
+
+  if (p === '/upload/delete' && req.method === 'POST') {
+    const body = await readBody(req);
+    return sendJson(res, 200, { ok: true, result: { deleted: composer.deleteUpload(body.path) } });
+  }
+
+  // Thumbnails in the chat: only images, only from the uploads folder.
+  if (p === '/upload/file' && req.method === 'GET') {
+    const file = composer.uploadPath(url.searchParams.get('path'));
+    const type = file && composer.IMAGE_TYPES[path.extname(file).toLowerCase()];
+    if (!type) throw httpError(404, 'not an uploaded image');
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+
   if (p.startsWith('/browser/') && req.method === 'POST') {
     const body = await readBody(req);
     const sid = body.surface_id;
@@ -1279,6 +1369,8 @@ server.on('error', (e) => {
 
 startEventStream();
 refreshThemeFromAnyTerminal();
+composer.pruneUploads();
+setInterval(() => composer.pruneUploads(), 6 * 3600 * 1000).unref();
 // Keep the theme fresh even when nobody is viewing a terminal (theme changes on the Mac).
 setInterval(() => {
   if (sseClients.size > 0) refreshThemeFromAnyTerminal();

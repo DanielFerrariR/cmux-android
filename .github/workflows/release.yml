@@ -85,6 +85,7 @@ jobs:
           for f in *.mjs; do node --check "$f"; done
           bash -n shannon-bridge
           python3 -m unittest test_cmux_json -q
+          node --test composer.test.mjs
 
       - run: flutter pub get
       - run: flutter analyze

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
 
@@ -201,6 +202,9 @@ class _ChatViewState extends State<ChatView> {
     );
     switch (m.role) {
       case 'user':
+        final images = {
+          for (final x in _uploadedImage.allMatches(m.text)) x.group(0)!,
+        };
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -208,19 +212,34 @@ class _ChatViewState extends State<ChatView> {
             color: t.surfaceHigh,
             borderRadius: BorderRadius.circular(4),
           ),
-          child: SelectableText.rich(
-            TextSpan(
-              children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText.rich(
                 TextSpan(
-                  text: '❯ ',
-                  style: mono.copyWith(color: t.muted),
+                  children: [
+                    TextSpan(
+                      text: '❯ ',
+                      style: mono.copyWith(color: t.muted),
+                    ),
+                    TextSpan(
+                      text: m.text,
+                      style: mono.copyWith(color: t.termFg),
+                    ),
+                  ],
                 ),
-                TextSpan(
-                  text: m.text,
-                  style: mono.copyWith(color: t.termFg),
+              ),
+              if (images.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final path in images) _UploadThumb(path: path),
+                  ],
                 ),
               ],
-            ),
+            ],
           ),
         );
       case 'assistant':
@@ -407,4 +426,49 @@ String stackTables(String md) {
     out.add(l);
   }
   return out.join('\n');
+}
+
+/// A photo sent from the phone: the bridge keeps them in this folder.
+final _uploadedImage = RegExp(
+  r'/\S*/\.local/share/shannon/uploads/\S+?\.(?:png|jpe?g|gif|webp)',
+  caseSensitive: false,
+);
+
+class _UploadThumb extends StatelessWidget {
+  const _UploadThumb({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final client = AppStateScope.of(context).client;
+    final t = CmuxTheme.of(context);
+    Widget image(BoxFit fit) => Image.network(
+      client.uploadUrl(path).toString(),
+      headers: client.authHeaders,
+      fit: fit,
+      errorBuilder: (_, _, _) => Container(
+        color: t.surface,
+        alignment: Alignment.center,
+        child: Icon(Icons.broken_image_outlined, color: t.muted, size: 20),
+      ),
+    );
+    return GestureDetector(
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (c) => Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          backgroundColor: Colors.black,
+          child: GestureDetector(
+            onTap: () => Navigator.pop(c),
+            child: InteractiveViewer(child: image(BoxFit.contain)),
+          ),
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: SizedBox(width: 96, height: 96, child: image(BoxFit.cover)),
+      ),
+    );
+  }
 }

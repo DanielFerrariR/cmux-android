@@ -47,7 +47,9 @@ The name nods to Claude Shannon, the father of information theory, who also desi
 - **Typing on a phone keyboard.**
   - A compose box sends a message plus Enter; long-press Send to send it without Enter. Multi-line text is pasted.
   - An extra-keys bar has `Esc`, `Tab`, `⇧Tab`, sticky `Ctrl`/`Alt`, arrows, `^C`, `^D`, `^Z`, `^L`, `^R`, `Home`/`End`, `PgUp`/`PgDn`, `⌫` and `Del`.
-  - A `/` palette offers agent slash commands and your own snippets.
+  - Type `/` at the start of a message to pick a command or skill, like on the Mac. The list comes from the Mac: Claude Code's commands, plus your personal, project and plugin skills and commands. The `/` button opens the same list with your own snippets.
+  - Type `@` to pick a file or folder of the project, like on the Mac.
+  - Attach photos (camera or gallery) and files with the 📎 button. Each one shows as a chip like `[Image 1: shot.jpg]`, and one backspace removes it. It goes to your Mac right away, and the message gets its path there, so Claude can open it. Sent photos show as thumbnails in the chat.
   - Quick-reply chips (`1`, `2`, `3`, `y`, `n`, `Esc`, `⇧Tab`) appear when an agent is asking something.
 - **Markdown tabs** are rendered natively, and they live-reload.
 - **Browser tabs** show a phone-sized copy of the page, run by the bridge in a hidden headless Chrome on the Mac (needs Google Chrome, Chromium, Edge or Brave installed). It opens the Mac tab's page and follows it when the Mac tab moves; taps, scrolls and typing act on the copy, so the Mac's tab never changes. It's a separate browser: it doesn't share the Mac tab's logins or state, but it runs on the Mac, so localhost pages work. You can also open the page on the phone.
@@ -65,7 +67,9 @@ Android app ──HTTP + SSE, bearer token──▶ cmux-bridge (Node, on the Ma
 - tree and state, terminal replay/input, workspaces and tabs, notifications;
 - frames of the phone-sized browser copy, plus taps, scrolls and typing on it (web pages only: `http` and `https`, never `file:`);
 - markdown files that are already open in a tab;
-- the transcript of the Claude Code session cmux reports in a terminal (only files under `~/.claude/projects`).
+- the transcript of the Claude Code session cmux reports in a terminal (only files under `~/.claude/projects`);
+- for the compose box, the names and descriptions of commands and skills, and the names (never the contents) of the files in the session's project folder;
+- attachments from the phone, saved in `~/.local/share/shannon/uploads`, the only folder the bridge writes to. Photos there can be read back for chat thumbnails. Files older than 30 days are deleted.
 
 Arbitrary socket methods, arbitrary file reads and arbitrary browser JavaScript are never exposed.
 

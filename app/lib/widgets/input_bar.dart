@@ -2,12 +2,16 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/bridge_client.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import 'composer.dart';
 
 /// A key on the extra-keys bar. [key] is a `surface.send_key` name.
 class _ExtraKey {
@@ -55,24 +59,27 @@ const _keys = <_ExtraKey>[
   _ExtraKey('Del', key: 'delete'),
 ];
 
-/// Built-in slash commands for coding agents (Claude Code, Codex...).
-const _builtinCommands = <String>[
-  '/clear',
-  '/compact',
-  '/model',
-  '/resume',
-  '/review',
-  '/cost',
-  '/context',
-  '/init',
-  '/memory',
-  '/agents',
-  '/mcp',
-  '/permissions',
-  '/status',
-  '/help',
-  '/exit',
+/// Claude Code's own commands, for when the Mac's list can't be fetched.
+const _fallbackCommands = <SlashCommand>[
+  SlashCommand('clear', 'Clear the conversation and start fresh'),
+  SlashCommand('compact', 'Summarize the conversation to free up context'),
+  SlashCommand('model', 'Choose the model'),
+  SlashCommand('resume', 'Resume an earlier conversation'),
+  SlashCommand('review', 'Review a pull request'),
+  SlashCommand('cost', 'Show the cost and duration of this session'),
+  SlashCommand('context', 'Show what is using the context window'),
+  SlashCommand('init', 'Write a CLAUDE.md for this project'),
+  SlashCommand('memory', 'Edit memory files'),
+  SlashCommand('agents', 'Manage subagents'),
+  SlashCommand('mcp', 'Manage MCP servers'),
+  SlashCommand('permissions', 'Manage tool permissions'),
+  SlashCommand('status', 'Show version, model and account'),
+  SlashCommand('help', 'Show help'),
+  SlashCommand('exit', 'Exit Claude Code'),
 ];
+
+/// How long a fetched "/" or "@" list is reused before asking the Mac again.
+const _listFresh = Duration(seconds: 30);
 
 class InputBar extends StatefulWidget {
   const InputBar({
@@ -93,18 +100,263 @@ class InputBar extends StatefulWidget {
 }
 
 class _InputBarState extends State<InputBar> {
-  final _ctl = TextEditingController();
+  final _ctl = ComposerController();
   final _focus = FocusNode();
 
   bool _ctrl = false, _ctrlLock = false;
   bool _alt = false, _altLock = false;
   bool _sending = false;
 
+  // "/" and "@" pickers
+  ({PickerKind kind, int start, String query})? _trigger;
+  List<SlashCommand>? _commands;
+  List<String>? _files;
+  final _fetchedAt = <PickerKind, DateTime>{};
+  final _loading = <PickerKind>{};
+  final _listError = <PickerKind, String>{};
+
+  int _nextAttachment = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctl.addListener(_onControllerChanged);
+  }
+
   @override
   void dispose() {
+    _ctl.removeListener(_onControllerChanged);
     _ctl.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pickers
+
+  void _onControllerChanged() {
+    _dropRemovedAttachments();
+    final sel = _ctl.selection;
+    final trigger = sel.isValid && sel.isCollapsed
+        ? pickerTrigger(_ctl.text, sel.baseOffset)
+        : null;
+    if (trigger != _trigger) {
+      setState(() => _trigger = trigger);
+      if (trigger != null) _ensureList(trigger.kind);
+    }
+  }
+
+  /// Fetches the "/" or "@" list unless a recent one is at hand.
+  Future<void> _ensureList(PickerKind kind) async {
+    final at = _fetchedAt[kind];
+    if (_loading.contains(kind)) return;
+    if (at != null && DateTime.now().difference(at) < _listFresh) return;
+    setState(() => _loading.add(kind));
+    try {
+      final r = await _app.client.completions(
+        widget.surfaceId,
+        kind == PickerKind.commands ? 'commands' : 'files',
+      );
+      if (!mounted) return;
+      setState(() {
+        if (kind == PickerKind.commands) {
+          _commands = [
+            for (final c in (r['commands'] as List? ?? const []))
+              SlashCommand.fromJson(c as Map),
+          ];
+        } else {
+          _files = List<String>.from(r['files'] as List? ?? const []);
+        }
+        _fetchedAt[kind] = DateTime.now();
+        _listError.remove(kind);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _listError[kind] = _oldBridge(e)
+            ? _updateBridge
+            : kind == PickerKind.files
+            ? 'Can\'t list files: $e'
+            : 'Can\'t list commands: $e',
+      );
+    } finally {
+      if (mounted) setState(() => _loading.remove(kind));
+    }
+  }
+
+  void _replaceTrigger(String insert) {
+    final tr = _trigger;
+    if (tr == null) return;
+    final text = _ctl.text;
+    final cursor = _ctl.selection.baseOffset;
+    final next = text.substring(0, tr.start) + insert + text.substring(cursor);
+    _ctl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: tr.start + insert.length),
+    );
+    _focus.requestFocus();
+  }
+
+  void _pickCommand(SlashCommand c) {
+    HapticFeedback.selectionClick();
+    _replaceTrigger('/${c.name} ');
+  }
+
+  void _pickFile(String f) {
+    HapticFeedback.selectionClick();
+    // A folder keeps the picker open to go deeper.
+    _replaceTrigger(f.endsWith('/') ? '@$f' : '@$f ');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Attachments
+
+  /// Forgets attachments whose token was deleted, and their file on the Mac.
+  void _dropRemovedAttachments() {
+    final gone = _ctl.attachments
+        .where((a) => !a.sent && !_ctl.text.contains(a.token))
+        .toList();
+    if (gone.isEmpty) return;
+    for (final a in gone) {
+      _ctl.attachments.remove(a);
+      if (a.path != null) _app.client.deleteUpload(a.path!).catchError((_) {});
+    }
+  }
+
+  Future<void> _openAttachMenu() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(c, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Photos'),
+              onTap: () => Navigator.pop(c, 'photos'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file),
+              title: const Text('Files'),
+              onTap: () => Navigator.pop(c, 'files'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Text(
+                'Sent to your Mac and kept there for 30 days. The message '
+                'gets the file\'s path, so Claude can open it.',
+                style: TextStyle(color: CmuxTheme.of(c).muted, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    try {
+      final picked = <(String, Future<List<int>> Function(), bool)>[];
+      if (choice == 'files') {
+        for (final f in await FilePicker.pickFiles()) {
+          final ext = (f.extension ?? '').toLowerCase();
+          picked.add((
+            f.name,
+            f.readAsBytes,
+            const {'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'}.contains(ext),
+          ));
+        }
+      } else {
+        // Photos are scaled down: Claude reads images up to about this size.
+        final picker = ImagePicker();
+        final images = choice == 'camera'
+            ? [
+                ?await picker.pickImage(
+                  source: ImageSource.camera,
+                  maxWidth: 2048,
+                  maxHeight: 2048,
+                  imageQuality: 85,
+                ),
+              ]
+            : await picker.pickMultiImage(
+                maxWidth: 2048,
+                maxHeight: 2048,
+                imageQuality: 85,
+                limit: 10,
+              );
+        for (final x in images) {
+          picked.add((x.name, x.readAsBytes, true));
+        }
+      }
+      for (final (name, read, image) in picked) {
+        _attach(name, read, image);
+      }
+      // The keyboard missed text set while the picker was in front, so
+      // backspace wouldn't work: reconnect it to the field.
+      if (picked.isNotEmpty && mounted) {
+        _focus.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focus.requestFocus();
+        });
+      }
+    } catch (e) {
+      _snack('Couldn\'t attach: $e');
+    }
+  }
+
+  /// Puts the attachment's token at the cursor and uploads it.
+  Future<void> _attach(
+    String name,
+    Future<List<int>> Function() read,
+    bool image,
+  ) async {
+    final a = Attachment(number: _nextAttachment++, name: name, image: image);
+    _ctl.attachments.add(a);
+    final text = _ctl.text;
+    var at = _ctl.selection.isValid ? _ctl.selection.baseOffset : text.length;
+    at = at.clamp(0, text.length);
+    final before = at > 0 && text[at - 1] != ' ' && text[at - 1] != '\n'
+        ? ' '
+        : '';
+    final insert = '$before${a.token} ';
+    _ctl.value = TextEditingValue(
+      text: text.substring(0, at) + insert + text.substring(at),
+      selection: TextSelection.collapsed(offset: at + insert.length),
+    );
+    try {
+      final bytes = await read();
+      final r = await _app.client.upload(name, bytes);
+      a.path = r['path'] as String;
+      a.status = AttachmentStatus.ready;
+      // Deleted while it was uploading: don't keep it on the Mac.
+      if (!_ctl.attachments.contains(a)) {
+        _app.client.deleteUpload(a.path!).catchError((_) {});
+      }
+    } catch (e) {
+      a.status = AttachmentStatus.failed;
+      _snack(_oldBridge(e) ? _updateBridge : 'Couldn\'t send $name: $e');
+    }
+    if (mounted) setState(() {});
+    // Redraw the token in its new color.
+    _ctl.refresh();
+  }
+
+  /// A bridge from before attachments and pickers answers 404.
+  static bool _oldBridge(Object e) =>
+      e is BridgeException && e.status == 404 && e.message == 'not found';
+
+  static const _updateBridge =
+      'Update the bridge on your Mac to use this: see Settings → Mac bridge.';
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+    );
   }
 
   AppState get _app => AppStateScope.read(context);
@@ -193,18 +445,30 @@ class _InputBarState extends State<InputBar> {
   }
 
   Future<void> _submit({bool? enter}) async {
-    final text = _ctl.text;
+    final draft = _ctl.text;
     final pressEnter = enter ?? true;
-    if (text.isEmpty) {
+    if (draft.isEmpty) {
       if (pressEnter) await _sendKey('enter');
       return;
     }
     if (_sending) return;
+    final inDraft = _ctl.attachments.where((a) => draft.contains(a.token));
+    if (inDraft.any((a) => a.status == AttachmentStatus.uploading)) {
+      _snack('Still sending the attachments to the Mac…');
+      return;
+    }
+    if (inDraft.any((a) => a.status == AttachmentStatus.failed)) {
+      _snack('An attachment failed to send. Delete it and attach it again.');
+      return;
+    }
+    final text = withPaths(draft, _ctl.attachments);
     setState(() => _sending = true);
     // The field is cleared only once the Mac has the message, so nothing
     // typed is lost to a dropped connection.
     final ok = await _guard(failed: 'Not sent', () async {
-      if (text.contains('\n')) {
+      // Pasted, an "@path" or a path isn't completed by Claude Code's
+      // pickers on the way in.
+      if (text.contains('\n') || text.contains('@') || inDraft.isNotEmpty) {
         await _app.client.paste(widget.surfaceId, text);
       } else {
         await _app.client.sendText(widget.surfaceId, text);
@@ -213,7 +477,13 @@ class _InputBarState extends State<InputBar> {
     // The text is in the terminal now, so the draft goes (unless more was
     // typed meanwhile) even if Enter then fails: sending it again would type
     // it twice.
-    if (ok && mounted && _ctl.text == text) _ctl.clear();
+    if (ok && mounted && _ctl.text == draft) {
+      for (final a in _ctl.attachments) {
+        a.sent = true;
+      }
+      _ctl.attachments.clear();
+      _ctl.clear();
+    }
     if (ok && pressEnter) {
       await Future.delayed(const Duration(milliseconds: 60));
       await _pressEnterAfterText();
@@ -253,11 +523,16 @@ class _InputBarState extends State<InputBar> {
   }
 
   Future<void> _openPalette() async {
+    _ensureList(PickerKind.commands);
     final picked = await showModalBottomSheet<_PaletteResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => const _CommandPalette(),
+      builder: (_) => _CommandPalette(
+        commands: _commands?.isNotEmpty == true
+            ? _commands!
+            : _fallbackCommands,
+      ),
     );
     if (picked == null) return;
     if (picked.sendNow) {
@@ -292,7 +567,21 @@ class _InputBarState extends State<InputBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (online && _awaitingHuman) _quickReplies(theme),
+            if (online && _trigger != null)
+              PickerPanel(
+                kind: _trigger!.kind,
+                commands: rankCommands(
+                  _commands ?? _fallbackCommands,
+                  _trigger!.query,
+                ),
+                files: rankFiles(_files ?? const [], _trigger!.query),
+                loading: _loading.contains(_trigger!.kind),
+                error: _listError[_trigger!.kind],
+                onCommand: _pickCommand,
+                onFile: _pickFile,
+              )
+            else if (online && _awaitingHuman)
+              _quickReplies(theme),
             IgnorePointer(
               ignoring: !online,
               child: Opacity(
@@ -318,6 +607,9 @@ class _InputBarState extends State<InputBar> {
                       controller: _ctl,
                       focusNode: _focus,
                       onChanged: _onChanged,
+                      inputFormatters: [
+                        TokenGuard(() => _ctl.attachments.map((a) => a.token)),
+                      ],
                       minLines: 1,
                       maxLines: 5,
                       keyboardType: TextInputType.multiline,
@@ -341,6 +633,17 @@ class _InputBarState extends State<InputBar> {
                           horizontal: 12,
                           vertical: 10,
                         ),
+                        suffixIcon: online
+                            ? IconButton(
+                                tooltip: 'Attach a photo or file',
+                                icon: Icon(
+                                  Icons.attach_file,
+                                  size: 20,
+                                  color: theme.muted,
+                                ),
+                                onPressed: _openAttachMenu,
+                              )
+                            : null,
                       ),
                     ),
                   ),
@@ -585,7 +888,9 @@ class _PaletteResult {
 }
 
 class _CommandPalette extends StatefulWidget {
-  const _CommandPalette();
+  const _CommandPalette({required this.commands});
+
+  final List<SlashCommand> commands;
 
   @override
   State<_CommandPalette> createState() => _CommandPaletteState();
@@ -666,14 +971,14 @@ class _CommandPaletteState extends State<_CommandPalette> {
   Widget build(BuildContext context) {
     final theme = CmuxTheme.of(context);
     final q = _search.text.trim().toLowerCase();
-    final cmds = _builtinCommands.where((c) => c.contains(q)).toList();
+    final cmds = rankCommands(widget.commands, q);
     final snips = _snippets
         .asMap()
         .entries
         .where((e) => e.value.toLowerCase().contains(q))
         .toList();
 
-    Widget tile(String text, {VoidCallback? onEdit}) => ListTile(
+    Widget tile(String text, {VoidCallback? onEdit, String? about}) => ListTile(
       dense: true,
       title: Text(
         text,
@@ -684,7 +989,11 @@ class _CommandPaletteState extends State<_CommandPalette> {
         ),
       ),
       subtitle: Text(
-        'Tap to insert · long-press to send',
+        about == null || about.isEmpty
+            ? 'Tap to insert · long-press to send'
+            : about,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(color: theme.muted, fontSize: 11),
       ),
       trailing: onEdit == null
@@ -719,8 +1028,9 @@ class _CommandPaletteState extends State<_CommandPalette> {
             Expanded(
               child: ListView(
                 children: [
-                  _header(theme, 'Agent slash commands'),
-                  for (final c in cmds) tile(c),
+                  _header(theme, 'Commands and skills'),
+                  for (final c in cmds)
+                    tile('/${c.name}', about: c.description),
                   _header(
                     theme,
                     'My snippets',
