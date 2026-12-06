@@ -6,6 +6,8 @@
 
 The name nods to Claude Shannon, the father of information theory, who also designed relay circuits.
 
+**[Get Shannon on Google Play](https://play.google.com/store/apps/details?id=io.github.danielferrarir.shannon)**: buying it supports development and gets you automatic updates. It's also free to build from source, or to install the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases). Then set up your Mac: see [Setup](#setup).
+
 > Shannon is an independent, unofficial project. It is not affiliated with or endorsed by Anthropic or manaflow (cmux). "Claude", "Claude Code" and "cmux" are used here only to describe what it works with.
 
 <table>
@@ -101,7 +103,7 @@ Why password mode: by default cmux only lets processes it started use its socket
 
 ### 3. Pair the phone
 
-1. Install Shannon from Google Play, or the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases).
+1. Install Shannon from [Google Play](https://play.google.com/store/apps/details?id=io.github.danielferrarir.shannon), or the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases).
 2. Tap **Scan setup QR** and scan the code in the Mac's terminal, or type the Mac, port and token it shows.
 3. Allow notifications, and exempt Shannon from battery optimization so alerts keep arriving.
 
