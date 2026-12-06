@@ -95,6 +95,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Timer? _poll;
   StreamSubscription<BridgeEvent>? _events;
+  Timer? _eventsRetry;
+  bool _disposed = false;
   bool _foreground = true;
   bool _refreshing = false;
   int _eventsBackoff = 1;
@@ -102,6 +104,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _start() async {
     // Reopen what the phone was showing last (not whatever the Mac has focused).
     final prefs = await SharedPreferences.getInstance();
+    if (_disposed) return;
     selectedWorkspaceId ??= prefs.getString('sel_workspace');
     selectedSurfaceId ??= prefs.getString('sel_surface');
     final conversations = prefs.getBool('agent_conversations') ?? true;
@@ -118,7 +121,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _listenEvents() {
+    _eventsRetry?.cancel();
     _events?.cancel();
+    if (_disposed) return;
     _events = bridgeEvents(connection).listen(
       (e) {
         _eventsBackoff = 1;
@@ -144,10 +149,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _scheduleEventsReconnect() {
-    if (!_foreground) return;
+    if (!_foreground || _disposed) return;
     final delay = Duration(seconds: min(30, _eventsBackoff));
     _eventsBackoff = min(30, _eventsBackoff * 2);
-    Future.delayed(delay, () {
+    _eventsRetry?.cancel();
+    // A Timer, so dispose() can cancel it: a forgotten Mac must not reconnect.
+    _eventsRetry = Timer(delay, () {
       if (_foreground) _listenEvents();
     });
   }
@@ -162,6 +169,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _refreshing = true;
     try {
       final s = await client.state();
+      if (_disposed) return;
       state = s;
       error = null;
       if (s.theme != null) theme.update(s.theme!);
@@ -169,6 +177,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _ensureSelection();
       notifyListeners();
     } catch (e) {
+      if (_disposed) return;
       error = e.toString();
       notifyListeners();
     } finally {
@@ -256,6 +265,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       refresh();
       _listenEvents();
     } else {
+      _eventsRetry?.cancel();
       _events?.cancel();
     }
     notifyListeners();
@@ -291,8 +301,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _eventsRetry?.cancel();
     _events?.cancel();
     _flashes.close();
     client.close();
