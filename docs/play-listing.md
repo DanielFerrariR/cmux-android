@@ -26,10 +26,15 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 > Shannon talks only to your own Mac, over your Tailscale network. There are no Shannon servers, no accounts, no analytics and no ads, and notifications don't go through Google push. A small bridge on the Mac exposes only an allowlisted part of cmux, behind a token.
 >
 > WHAT YOU NEED
-> • A Mac running cmux
-> • Tailscale on the Mac and the phone
-> • Node 18 or newer on the Mac (22 or newer for browser tabs), plus Chrome, Chromium, Edge or Brave for browser tabs
-> Run the bridge installer on the Mac and scan the QR code it shows to pair. Setup takes a couple of minutes: see the guide on GitHub.
+> • A Mac running cmux, with Homebrew
+> • Tailscale on the Mac and the phone, signed in to the same account
+> • For browser tabs: Chrome, Chromium, Edge or Brave on the Mac
+>
+> SETUP IN THREE STEPS
+> 1. Install Tailscale on the Mac and the phone, and sign in on both.
+> 2. On the Mac, run: brew install danielferrarir/tap/shannon-bridge, then: shannon-bridge setup
+> 3. Open Shannon and scan the QR code the Mac shows, or type the details it lists.
+> The app walks you through these steps, and the full guide is on GitHub.
 >
 > OPEN SOURCE
 > Shannon is open source under the MIT license. Buying it on Google Play supports its development and gets you automatic updates.

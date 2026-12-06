@@ -77,7 +77,7 @@ function resolveToken() {
   const t = process.env.CMUX_BRIDGE_TOKEN || readTrimmed(path.join(CONFIG_DIR, 'token'));
   if (!t) {
     console.error(
-      `No bridge token. Run bridge/install.sh, or set CMUX_BRIDGE_TOKEN, or write one to ${path.join(CONFIG_DIR, 'token')}`,
+      `No bridge token. Run `shannon-bridge setup`, or set CMUX_BRIDGE_TOKEN, or write one to ${path.join(CONFIG_DIR, 'token')}`,
     );
     process.exit(2);
   }

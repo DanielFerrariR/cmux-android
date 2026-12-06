@@ -23,7 +23,7 @@ class BridgeConnection {
 
   String get label => '$host:$port';
 
-  /// Parses a setup link printed by `bridge/install.sh`:
+  /// Parses a setup link printed by `shannon-bridge setup` / `pair`:
   /// `cmux-bridge://<host>:<port>?token=<token>` (also accepts `#token`).
   static BridgeConnection? parseSetupLink(String raw) {
     final s = raw.trim();

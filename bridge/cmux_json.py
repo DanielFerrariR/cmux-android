@@ -1,7 +1,7 @@
 """Sets automation.socketControlMode = "password" in cmux.json, which is JSONC.
 
 Comments and formatting are kept and nothing else is touched. A missing file
-is created with just that setting. Used by install.sh:
+is created with just that setting. Used by shannon-bridge:
 
     python3 bridge/cmux_json.py ~/.config/cmux/cmux.json
 """

@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api/bridge_client.dart';
 import '../api/connection.dart';
@@ -16,6 +17,9 @@ class ConnectScreen extends StatefulWidget {
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
 }
+
+const _installCommand = 'brew install danielferrarir/tap/shannon-bridge';
+const _guideUrl = 'https://github.com/DanielFerrariR/shannon#setup';
 
 class _ConnectScreenState extends State<ConnectScreen> {
   late final _host = TextEditingController(text: widget.initial?.host ?? '');
@@ -49,7 +53,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final String? value;
     try {
       value = await _scanner.invokeMethod<String>('scanQr', {
-        'prompt': 'Scan the QR code the bridge installer shows on your Mac',
+        'prompt': 'Scan the QR code that shannon-bridge shows on your Mac',
       });
     } on PlatformException catch (e) {
       setState(() => _error = 'Scanner unavailable: ${e.message}');
@@ -117,7 +121,25 @@ class _ConnectScreenState extends State<ConnectScreen> {
               'Claude Code on your phone, through the cmux on your Mac, over Tailscale.',
               style: TextStyle(color: t.muted),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
+            const _Step(
+              n: 1,
+              title: 'Tailscale on both devices',
+              body: 'Install Tailscale on your Mac and on this phone, and sign in to the same account on both.',
+              link: ('Get Tailscale', 'https://tailscale.com/download'),
+            ),
+            const _Step(
+              n: 2,
+              title: 'The bridge on your Mac',
+              body: 'With cmux and Homebrew installed, run this in a terminal on the Mac:',
+              command: '$_installCommand\nshannon-bridge setup',
+            ),
+            const _Step(
+              n: 3,
+              title: 'Pair',
+              body: 'Scan the QR code it shows, or type the Mac, port and token below. To see them again, run: shannon-bridge pair',
+            ),
+            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _busy ? null : _scan,
               icon: const Icon(Icons.qr_code_scanner),
@@ -127,10 +149,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              'Run bridge/install.sh on the Mac; it prints a QR code and a cmux-bridge:// link.',
-              style: TextStyle(color: t.muted, fontSize: 12),
-              textAlign: TextAlign.center,
+            Center(
+              child: TextButton(
+                onPressed: () => launchUrl(
+                  Uri.parse(_guideUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: const Text('Full setup guide and troubleshooting'),
+              ),
             ),
             const SizedBox(height: 24),
             Row(
@@ -152,8 +178,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
               keyboardType: TextInputType.url,
               autocorrect: false,
               decoration: const InputDecoration(
-                labelText: 'Mac Tailscale name or IP',
-                hintText: 'my-mac or 100.x.y.z (or paste a setup link)',
+                labelText: 'Mac',
+                hintText: 'Tailscale name or 100.x address, or a setup link',
               ),
             ),
             const SizedBox(height: 12),
@@ -169,7 +195,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Bridge token',
+                labelText: 'Token',
                 suffixIcon: IconButton(
                   icon: Icon(
                     _showToken ? Icons.visibility_off : Icons.visibility,
@@ -208,6 +234,112 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// One numbered setup step, with an optional link or copyable command.
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.n,
+    required this.title,
+    required this.body,
+    this.link,
+    this.command,
+  });
+
+  final int n;
+  final String title;
+  final String body;
+  final (String, String)? link;
+  final String? command;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = CmuxTheme.of(context);
+    final mono = TextStyle(
+      fontFamily: kMonoFont,
+      fontFamilyFallback: kMonoFallback,
+      fontSize: 12,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: t.accent,
+            child: Text(
+              '$n',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: t.bg,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text(body, style: TextStyle(color: t.muted, fontSize: 13)),
+                if (command != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: t.divider),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: SelectableText(command!, style: mono),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Copy',
+                          icon: const Icon(Icons.copy, size: 18),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: command!));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Copied')),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (link != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => launchUrl(
+                        Uri.parse(link!.$2),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: Text(link!.$1),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

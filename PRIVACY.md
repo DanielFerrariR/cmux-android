@@ -25,7 +25,7 @@ Google Play handles purchases under Google's terms. The developer only receives 
 
 ## Deleting your data
 
-Everything Shannon stores is on your phone. "Disconnect & forget this Mac" in Settings removes the pairing. Uninstalling the app removes everything else. On the Mac, `bridge/install.sh --uninstall` removes the bridge.
+Everything Shannon stores is on your phone. "Disconnect & forget this Mac" in Settings removes the pairing. Uninstalling the app removes everything else. On the Mac, `shannon-bridge uninstall` removes the bridge, and `brew uninstall shannon-bridge` removes its files.
 
 ## Children
 

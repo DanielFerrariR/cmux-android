@@ -75,43 +75,62 @@ Security model:
 
 ## Setup
 
-### 1. Mac
-Requirements: cmux, Tailscale (connected), Node 18 or newer (22 or newer for browser tabs).
+You need a Mac with [cmux](https://cmux.com) and [Homebrew](https://brew.sh), an Android phone, and a free [Tailscale](https://tailscale.com/download) account.
+
+### 1. Tailscale on both devices
+
+Install Tailscale on the Mac and on the phone, and sign in to the **same account** on both. The phone reaches the Mac only through this private network: nothing is opened to the internet.
+
+### 2. The bridge on the Mac
+
+In a terminal on the Mac:
 
 ```sh
-git clone https://github.com/DanielFerrariR/shannon.git
-cd shannon
-bridge/install.sh
+brew install danielferrarir/tap/shannon-bridge
+shannon-bridge setup
 ```
 
-The installer does four things:
+Homebrew also installs Node and `qrencode`. `shannon-bridge setup`:
 - creates a bridge token in `~/.config/cmux-bridge/` (mode 600);
 - reuses cmux's socket password (`~/.local/state/cmux/socket-control-password`), or creates one if you don't have it yet;
 - switches cmux's socket access to **password** mode by adding one line to `~/.config/cmux/cmux.json`. It backs the file up first, keeps its comments, and never writes the password into it;
 - installs a LaunchAgent (`io.github.danielferrarir.cmux-bridge`), so the bridge is always on and starts again at login;
-- prints a `cmux-bridge://` setup link, plus a QR code if `qrencode` is installed.
+- shows a QR code, plus the Mac's name, the port and the token to type in by hand.
 
-Why password mode: by default cmux only lets processes it started use its socket (`cmuxOnly`). A LaunchAgent isn't one of those, so it needs the password. To try the bridge without changing anything, run it from a cmux terminal instead:
+Why password mode: by default cmux only lets processes it started use its socket (`cmuxOnly`). A LaunchAgent isn't one of those, so it needs the password.
+
+### 3. Pair the phone
+
+1. Install Shannon from Google Play, or the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases).
+2. Tap **Scan setup QR** and scan the code in the Mac's terminal, or type the Mac, port and token it shows.
+3. Allow notifications, and exempt Shannon from battery optimization so alerts keep arriving.
+
+### Other commands
 
 ```sh
-CMUX_BRIDGE_TOKEN=$(openssl rand -hex 24) node bridge/cmux-bridge.mjs
-```
-
-Other commands:
-
-```sh
-bridge/install.sh --print      # show the setup link / QR again
-bridge/install.sh --rotate     # new token (re-pair the phone)
-bridge/install.sh --uninstall  # remove the LaunchAgent; explains how to restore cmuxOnly
+shannon-bridge pair       # show the QR code and the details again
+shannon-bridge status     # is the bridge running, and can it reach cmux?
+shannon-bridge rotate     # new token (pair the phone again)
+shannon-bridge restart    # restart the service
+shannon-bridge uninstall  # remove the LaunchAgent; explains how to restore cmuxOnly
+brew upgrade shannon-bridge   # update (the service restarts by itself)
 ```
 
 Logs are in `~/Library/Logs/cmux-bridge/bridge.log`.
 
-### 2. Phone
-1. Install Tailscale and sign in to the same tailnet.
-2. Install `shannon-vX.Y.Z.apk`, either from Releases or by building it yourself (below).
-3. Open the app and tap **Scan setup QR**, or type the Mac's Tailscale name or IP and the token.
-4. Allow notifications, and exempt Shannon from battery optimization so alerts keep arriving.
+### Troubleshooting
+
+- **"Cannot reach" in the app:** check that Tailscale is connected on both devices, then run `shannon-bridge status` on the Mac.
+- **"Bridge is up but cannot reach cmux":** open cmux on the Mac. If it's running, run `shannon-bridge setup` again.
+- **Lost the QR code:** run `shannon-bridge pair`.
+
+### From a clone, without Homebrew
+
+`bridge/shannon-bridge setup` from a clone of this repo does the same, using the Node on your `PATH` (18 or newer, 22 or newer for browser tabs). `brew install qrencode` adds the QR code. (`bridge/install.sh` still works too.) To try the bridge without changing anything, run it from a cmux terminal instead:
+
+```sh
+CMUX_BRIDGE_TOKEN=$(openssl rand -hex 24) node bridge/cmux-bridge.mjs
+```
 
 ## Build the APK
 

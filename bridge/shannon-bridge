@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# shannon-bridge: runs the bridge that lets the Shannon Android app reach cmux
+# on this Mac over Tailscale.
+#
+#   shannon-bridge setup      install or update the background service, then show pairing details
+#   shannon-bridge pair       show the QR code and the details to type into the app
+#   shannon-bridge status     is the bridge running, and can it reach cmux?
+#   shannon-bridge restart    restart the service (after an update)
+#   shannon-bridge rotate     new token (phones must pair again)
+#   shannon-bridge uninstall  remove the background service
+#
+# What it changes on this Mac:
+#   ~/.config/cmux-bridge/token            bridge bearer token (0600)
+#   ~/.local/state/cmux/socket-control-password  cmux's socket password (created if missing, 0600)
+#   ~/.config/cmux/cmux.json               automation.socketControlMode = "password" (JSONC kept, backed up first)
+#   ~/Library/LaunchAgents/io.github.danielferrarir.cmux-bridge.plist
+set -euo pipefail
+
+LABEL="io.github.danielferrarir.cmux-bridge"
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# Installed with Homebrew, HERE is a versioned Cellar folder that the next
+# upgrade deletes. The service runs from the stable opt link instead.
+case "$HERE" in
+  */Cellar/shannon-bridge/*) HERE="${HERE%%/Cellar/*}/opt/shannon-bridge/libexec" ;;
+esac
+CONFIG_DIR="$HOME/.config/cmux-bridge"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+CMUX_JSON="$HOME/.config/cmux/cmux.json"
+PORT="${CMUX_BRIDGE_PORT:-7799}"
+LOG_DIR="$HOME/Library/Logs/cmux-bridge"
+
+die() { echo "error: $*" >&2; exit 1; }
+
+find_cmux() {
+  command -v cmux 2>/dev/null && return
+  [ -x /Applications/cmux.app/Contents/Resources/bin/cmux ] && echo /Applications/cmux.app/Contents/Resources/bin/cmux && return
+  return 1
+}
+
+find_tailscale() {
+  command -v tailscale 2>/dev/null && return
+  for p in /Applications/Tailscale.app/Contents/MacOS/Tailscale /opt/homebrew/bin/tailscale /usr/local/bin/tailscale; do
+    [ -x "$p" ] && echo "$p" && return
+  done
+  return 1
+}
+
+find_node() {
+  command -v node 2>/dev/null && return
+  for p in /opt/homebrew/bin/node /usr/local/bin/node; do [ -x "$p" ] && echo "$p" && return; done
+  ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -V | tail -1
+}
+
+gen_secret() { openssl rand -hex 24; }
+
+tailnet_host() {
+  local ts dns
+  ts="$(find_tailscale || true)"
+  [ -n "$ts" ] || return 0
+  dns="$("$ts" status --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
+  echo "${dns:-$("$ts" ip -4 2>/dev/null | head -1)}"
+}
+
+print_setup() {
+  local host token link
+  host="$(tailnet_host)"
+  [ -n "$host" ] || host="<your Mac's Tailscale name or 100.x address>"
+  token="$(cat "$CONFIG_DIR/token")"
+  link="cmux-bridge://$host:$PORT?token=$token"
+  echo
+  if command -v qrencode >/dev/null 2>&1; then
+    qrencode -t ansiutf8 "$link"
+    echo "  In Shannon, tap \"Scan setup QR\" and scan this code."
+  else
+    echo "  (brew install qrencode to show a QR code here)"
+  fi
+  echo
+  echo "  Or type these into the app:"
+  echo "    Mac        : $host"
+  echo "    Port       : $PORT"
+  echo "    Token      : $token"
+  echo
+  echo "  Setup link   : $link"
+  echo "  Keep the token private: it controls your cmux terminals."
+  echo
+}
+
+# cmux reads the socket password from this file (it watches it for changes).
+CMUX_PASSWORD_FILE="$HOME/.local/state/cmux/socket-control-password"
+
+ensure_socket_password() {
+  if [ ! -s "$CMUX_PASSWORD_FILE" ]; then
+    mkdir -p "$(dirname "$CMUX_PASSWORD_FILE")"
+    ( umask 077; gen_secret > "$CMUX_PASSWORD_FILE" )
+  fi
+  chmod 600 "$CMUX_PASSWORD_FILE"
+}
+
+# Sets automation.socketControlMode = "password" in cmux.json, which is JSONC:
+# comments are kept, nothing else is touched, and no password goes in the file.
+set_socket_password_mode() {
+  local cmux="$1"
+  mkdir -p "$(dirname "$CMUX_JSON")"
+  if [ -f "$CMUX_JSON" ]; then cp "$CMUX_JSON" "$CMUX_JSON.bak.$(date +%Y%m%d-%H%M%S)"; fi
+  /usr/bin/python3 "$HERE/cmux_json.py" "$CMUX_JSON"
+  "$cmux" reload-config >/dev/null 2>&1 || true
+}
+
+uninstall() {
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  rm -f "$PLIST"
+  echo "Removed the LaunchAgent. Kept $CONFIG_DIR."
+  echo "To restore cmux's default socket access, set automation.socketControlMode back to \"cmuxOnly\""
+  echo "in $CMUX_JSON (backups: $CMUX_JSON.bak.*) and run: cmux reload-config"
+}
+
+status() {
+  if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+    echo "Service : running ($PLIST)"
+  else
+    echo "Service : not running. Run: shannon-bridge setup"
+  fi
+  local host; host="$(tailnet_host)"
+  echo "Mac     : ${host:-not on Tailscale? (tailscale CLI not found or not connected)}"
+  if [ -n "$host" ] && [ -s "$CONFIG_DIR/token" ]; then
+    local h
+    h="$(curl -s -m 5 -H "Authorization: Bearer $(cat "$CONFIG_DIR/token")" "http://$host:$PORT/health" || true)"
+    case "$h" in
+      *'"cmux":true'*) echo "Bridge  : answering, and cmux is reachable" ;;
+      *'"ok":true'*)   echo "Bridge  : answering, but it can't reach cmux. Is cmux running?" ;;
+      *)               echo "Bridge  : not answering on $host:$PORT" ;;
+    esac
+  fi
+  echo "Logs    : $LOG_DIR/bridge.log"
+  tail -n 3 "$LOG_DIR/bridge.log" 2>/dev/null | sed 's/^/          /' || true
+}
+
+need_setup() { [ -f "$CONFIG_DIR/token" ] || die "not set up yet. Run: shannon-bridge setup"; }
+
+usage() { sed -n '2,10p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+
+case "${1:-}" in
+  setup|--install|"") ;;
+  pair|--print) need_setup; print_setup; exit 0 ;;
+  status) status; exit 0 ;;
+  restart) launchctl kickstart -k "gui/$(id -u)/$LABEL" 2>/dev/null || die "service not installed. Run: shannon-bridge setup"
+           echo "Restarted."; exit 0 ;;
+  rotate|--rotate) mkdir -p "$CONFIG_DIR"; gen_secret > "$CONFIG_DIR/token"; chmod 600 "$CONFIG_DIR/token"
+            launchctl kickstart -k "gui/$(id -u)/$LABEL" 2>/dev/null || true; print_setup; exit 0 ;;
+  uninstall|--uninstall) uninstall; exit 0 ;;
+  -h|--help|help) usage; exit 0 ;;
+  *) usage >&2; exit 1 ;;
+esac
+
+CMUX="$(find_cmux)" || die "cmux CLI not found (is cmux installed?)"
+NODE="$(find_node)" || die "node not found (install Node 18+)"
+[ -n "$NODE" ] || die "node not found (install Node 18+)"
+find_tailscale >/dev/null || echo "warning: tailscale CLI not found; the bridge will look for a 100.x address itself"
+
+mkdir -p "$CONFIG_DIR" "$LOG_DIR"
+chmod 700 "$CONFIG_DIR"
+[ -s "$CONFIG_DIR/token" ] || gen_secret > "$CONFIG_DIR/token"
+chmod 600 "$CONFIG_DIR/token"
+ensure_socket_password
+
+echo "Switching cmux socket access to password mode (backup of cmux.json is kept)…"
+set_socket_password_mode "$CMUX"
+
+mkdir -p "$(dirname "$PLIST")"
+cat > "$PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$NODE</string>
+    <string>$HERE/cmux-bridge.mjs</string>
+    <string>--port</string><string>$PORT</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Applications/Tailscale.app/Contents/MacOS</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$LOG_DIR/bridge.log</string>
+  <key>StandardErrorPath</key><string>$LOG_DIR/bridge.log</string>
+</dict>
+</plist>
+PLIST
+
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+sleep 2
+echo "The bridge is running and starts at login (logs: $LOG_DIR/bridge.log)."
+tail -n 3 "$LOG_DIR/bridge.log" 2>/dev/null || true
+print_setup
