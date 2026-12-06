@@ -603,7 +603,7 @@ class _SidebarState extends State<_Sidebar> {
               child: Row(
                 children: [
                   Text(
-                    'shannon',
+                    'Shannon',
                     style: TextStyle(
                       fontFamily: kMonoFont,
                       fontFamilyFallback: kMonoFallback,

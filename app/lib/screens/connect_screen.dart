@@ -108,7 +108,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           children: [
             Text(
-              'shannon',
+              'Shannon',
               style: TextStyle(
                 fontFamily: kMonoFont,
                 fontFamilyFallback: kMonoFallback,
