@@ -19,6 +19,7 @@ on:
       - '**.md'
       - 'LICENSE'
       - 'docs/**'
+      - '.github/FUNDING.yml'
   workflow_dispatch:
 
 concurrency:
