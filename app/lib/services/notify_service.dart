@@ -36,8 +36,7 @@ class NotifyService {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: _serviceChannelId,
         channelName: 'Connection',
-        channelDescription:
-            'Keeps Shannon connected to your Mac so agent notifications arrive.',
+        channelDescription: 'Keeps Shannon connected to your Mac so agent notifications arrive.',
         channelImportance: NotificationChannelImportance.MIN,
         priority: NotificationPriority.MIN,
         onlyAlertOnce: true,

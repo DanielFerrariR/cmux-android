@@ -113,20 +113,23 @@ class ThemeController extends ChangeNotifier {
   /// Text that mirrors terminal content (the chat view).
   Color get termFg => _theme.foreground;
 
-  /// cmux's accent when a sidebar color isn't set (the system accent).
-  Color get _systemAccent =>
-      isDark ? const Color(0xFF0A84FF) : const Color(0xFF007AFF);
+  /// cmux's app accent: the tab bar's unread dot, and what the colors below
+  /// fall back to. Unset, it is cmux blue.
+  Color get cmuxAccent =>
+      _appearance.accent ??
+      (isDark ? const Color(0xFF0A84FF) : const Color(0xFF007AFF));
 
   /// The selected workspace fill: cmux's Selection Highlight, exactly.
-  Color get highlight => _appearance.selection ?? _systemAccent;
+  Color get highlight => _appearance.selection ?? cmuxAccent;
   Color get onHighlight => _onColor(highlight);
 
   /// Unread badges and dots: cmux's Notification Badge color.
-  Color get attention => _appearance.badge ?? _systemAccent;
+  Color get attention => _appearance.badge ?? cmuxAccent;
   Color get onAttention => _onColor(attention);
 
-  /// Ring around a workspace or tab that needs you: cmux's Pane Flash color.
-  Color get flash => _appearance.flash ?? _systemAccent;
+  /// Ring around a pane that needs you, and its flash: cmux's Pane Flash
+  /// color.
+  Color get flash => _appearance.flash ?? cmuxAccent;
   Color get success =>
       isDark ? const Color(0xFF30D158) : const Color(0xFF34C759);
   Color get danger =>

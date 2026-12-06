@@ -371,14 +371,15 @@ class _TabStripState extends State<_TabStrip> {
               ),
               // On the Mac, a pane with unread notifications gets a ring, and
               // the panes sit side by side. The phone shows one tab at a time,
-              // so the tab carries a dot in the ring's color until it is read.
+              // so the tab also carries a dot until it is read, in cmux's
+              // accent like the Mac's tab bar (Pane Flash doesn't apply).
               if (unread) ...[
                 const SizedBox(width: 6),
                 Container(
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: t.flash,
+                    color: t.cmuxAccent,
                     shape: BoxShape.circle,
                   ),
                 ),

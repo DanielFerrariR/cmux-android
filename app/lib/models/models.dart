@@ -337,10 +337,18 @@ class CmuxNotification {
 /// cmux's sidebar colors (Selection Highlight, Notification Badge, Pane
 /// Flash). Null means "not set": cmux then uses its accent color.
 class SidebarAppearance {
-  const SidebarAppearance({this.selection, this.badge, this.flash});
+  const SidebarAppearance({
+    this.selection,
+    this.badge,
+    this.flash,
+    this.accent,
+  });
   final Color? selection;
   final Color? badge;
   final Color? flash;
+
+  /// cmux's app accent (`app.accentColor`); null is cmux blue.
+  final Color? accent;
 
   static SidebarAppearance fromJson(Object? j) {
     if (j is! Map) return const SidebarAppearance();
@@ -348,6 +356,7 @@ class SidebarAppearance {
       selection: parseHexColor(j['selection']),
       badge: parseHexColor(j['badge']),
       flash: parseHexColor(j['flash']),
+      accent: parseHexColor(j['accent']),
     );
   }
 
@@ -355,6 +364,7 @@ class SidebarAppearance {
     'selection': _hex(selection),
     'badge': _hex(badge),
     'flash': _hex(flash),
+    'accent': _hex(accent),
   };
 
   static String? _hex(Color? c) => c == null
