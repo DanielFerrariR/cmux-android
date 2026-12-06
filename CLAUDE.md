@@ -1,24 +1,11 @@
 # Shannon
 
-Claude Code on an Android phone, built around cmux. A Flutter app talks over
-Tailscale to a small Node bridge on the user's Mac, which exposes an
-allowlisted slice of the cmux control socket. Public repo, MIT, unofficial.
+Claude Code on an Android phone, built around cmux: a Flutter app talks over
+Tailscale to a Node bridge on the user's Mac. Public repo, MIT, unofficial.
 
-## Layout
-
-- `app/`: the Flutter app (Android only). `lib/api/` bridge client,
-  `lib/models/`, `lib/screens/`, `lib/views/` (terminal, chat, markdown,
-  browser), `lib/widgets/` (compose box, pickers). Tests in `app/test/`.
-- `bridge/`: the Mac side. `cmux-bridge.mjs` (HTTP server and routes),
-  `allowlist.mjs` (socket methods the phone may call), `config.mjs` (flags,
-  token, tailnet check), `cmux-socket.mjs`, `transcript.mjs`,
-  `appearance.mjs`, `composer.mjs` (pickers, uploads), `phone-browser.mjs`,
-  `shannon-bridge` (setup CLI), `cmux_json.py`. Tests next to the code;
-  `bridge.test.mjs` runs the bridge against a fake cmux socket.
-- `packages/shannon_lints`: Shannon's own checks (`dart run shannon_lints`
-  in `app/`): file and function length, and the deprecated Material rule.
-- `docs/`: Play listing text, store images, and `adr/` (architecture
-  decisions). `scripts/check.sh`: all checks.
+This file is how to work in the repo. For how Shannon works (architecture,
+data flows, where each part's code is), use the `project-context` skill. For
+why (lasting decisions), see `docs/adr/`.
 
 ## Checks
 
@@ -37,7 +24,6 @@ Before changing how the phone treats the Mac terminal, what the bridge
 exposes, where data goes, pairing, releases or the Material setup, read the
 matching ADR in `docs/adr/` (index in its README). A new lasting decision gets
 a new ADR.
-
 
 - **The bridge has no runtime dependencies.** `bridge/package.json` holds dev
   tools only. Use Node's standard library.

@@ -24,5 +24,8 @@ Keep short ADRs in `docs/adr/`, one per decision, in the format of
   how to add one.
 - ADRs say why; the README keeps the how. A change to an accepted decision
   needs a new ADR, so the reasoning for both stays readable.
-- Rejected: a project-context skill as in larger projects. `CLAUDE.md` is
-  short enough to load every session.
+- Each kind of context has one home: `CLAUDE.md` for how to work in the
+  repo (always loaded), the `project-context` skill for how Shannon works
+  (loaded when needed), ADRs for why. None repeats another, and each can
+  grow on its own. (The first draft of this ADR rejected the skill; it was
+  added the same day, before this ADR was published.)
