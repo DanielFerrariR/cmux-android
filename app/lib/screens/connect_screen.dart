@@ -107,15 +107,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           children: [
-            Text(
-              'Shannon',
-              style: TextStyle(
-                fontFamily: kMonoFont,
-                fontFamilyFallback: kMonoFallback,
-                fontSize: 40,
-                fontWeight: FontWeight.bold,
-                color: t.accent,
-              ),
+            Row(
+              children: [
+                Image.asset('assets/images/mark.png', width: 44, height: 44),
+                const SizedBox(width: 10),
+                Text(
+                  'Shannon',
+                  style: TextStyle(
+                    fontFamily: kMonoFont,
+                    fontFamilyFallback: kMonoFallback,
+                    fontSize: 40,
+                    fontWeight: FontWeight.bold,
+                    color: t.accent,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             Text(

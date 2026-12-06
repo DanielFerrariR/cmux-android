@@ -602,6 +602,8 @@ class _SidebarState extends State<_Sidebar> {
               padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
               child: Row(
                 children: [
+                  Image.asset('assets/images/mark.png', width: 24, height: 24),
+                  const SizedBox(width: 8),
                   Text(
                     'Shannon',
                     style: TextStyle(
