@@ -37,12 +37,6 @@ class _ChatViewState extends State<ChatView> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    // Re-anchoring waits for a fling to end, so listen for that too.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _scroll.hasClients) {
-        _scroll.position.isScrollingNotifier.addListener(_onScroll);
-      }
-    });
   }
 
   @override
@@ -66,11 +60,23 @@ class _ChatViewState extends State<ChatView> {
 
   void _jumpToBottom() {
     if (!_scroll.hasClients) return;
-    _scroll.animateTo(
-      _scroll.position.minScrollExtent,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    final p = _scroll.position;
+    // Already there (the button can outlive a scroll that ended at the
+    // bottom): just follow again.
+    if (p.pixels <= p.minScrollExtent + 24) {
+      _scroll.jumpTo(p.minScrollExtent);
+      _onScroll();
+      return;
+    }
+    _scroll
+        .animateTo(
+          p.minScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        )
+        .then((_) {
+          if (mounted && _scroll.hasClients) _onScroll();
+        });
   }
 
   @override
@@ -107,32 +113,41 @@ class _ChatViewState extends State<ChatView> {
         }
         return Stack(
           children: [
-            CustomScrollView(
-              controller: _scroll,
-              reverse: true, // newest at the bottom, like the terminal
-              center: _centerKey,
-              slivers: [
-                // Below the anchor: messages that came in while reading.
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, i) => item(pivot + i),
-                      childCount: newer,
+            // Re-anchoring waits for a fling to end, so check again then.
+            NotificationListener<ScrollEndNotification>(
+              onNotification: (_) {
+                Future.delayed(Duration.zero, () {
+                  if (mounted && _scroll.hasClients) _onScroll();
+                });
+                return false;
+              },
+              child: CustomScrollView(
+                controller: _scroll,
+                reverse: true, // newest at the bottom, like the terminal
+                center: _centerKey,
+                slivers: [
+                  // Below the anchor: messages that came in while reading.
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) => item(pivot + i),
+                        childCount: newer,
+                      ),
                     ),
                   ),
-                ),
-                SliverPadding(
-                  key: _centerKey,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, i) => item(pivot - 1 - i),
-                      childCount: pivot,
+                  SliverPadding(
+                    key: _centerKey,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) => item(pivot - 1 - i),
+                        childCount: pivot,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             if (!_following)
               Positioned(
