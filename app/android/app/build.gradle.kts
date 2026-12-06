@@ -67,4 +67,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // QR scanning for pairing, on the phone only (no Google ML Kit).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

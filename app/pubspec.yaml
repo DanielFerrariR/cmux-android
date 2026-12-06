@@ -38,7 +38,6 @@ dependencies:
   flutter_foreground_task: ^11.0.3
   flutter_markdown_plus: ^1.0.12
   url_launcher: ^6.3.3
-  mobile_scanner: ^7.5.0
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:flutter/services.dart';
 
 import '../api/bridge_client.dart';
 import '../api/connection.dart';
@@ -42,10 +42,20 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _connect();
   }
 
+  static const _scanner = MethodChannel('shannon/scan');
+
+  /// Scans the setup QR code with ZXing, in a native screen.
   Future<void> _scan() async {
-    final value = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => const _ScanScreen()));
-    if (value != null) _applySetupLink(value);
+    final String? value;
+    try {
+      value = await _scanner.invokeMethod<String>('scanQr', {
+        'prompt': 'Scan the QR code the bridge installer shows on your Mac',
+      });
+    } on PlatformException catch (e) {
+      setState(() => _error = 'Scanner unavailable: ${e.message}');
+      return;
+    }
+    if (value != null && mounted) _applySetupLink(value);
   }
 
   Future<void> _connect() async {
@@ -198,37 +208,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ScanScreen extends StatefulWidget {
-  const _ScanScreen();
-
-  @override
-  State<_ScanScreen> createState() => _ScanScreenState();
-}
-
-class _ScanScreenState extends State<_ScanScreen> {
-  bool _done = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scan setup QR')),
-      body: MobileScanner(
-        onDetect: (capture) {
-          if (_done) return;
-          for (final b in capture.barcodes) {
-            final v = b.rawValue;
-            if (v != null && v.startsWith('cmux-bridge://')) {
-              _done = true;
-              Navigator.of(context).pop(v);
-              return;
-            }
-          }
-        },
       ),
     );
   }
