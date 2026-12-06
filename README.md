@@ -61,7 +61,7 @@ Android app ──HTTP + SSE, bearer token──▶ cmux-bridge (Node, on the Ma
 
 `bridge/cmux-bridge.mjs` is a small Node server with no dependencies. It exposes an **allowlisted** subset of the cmux socket API:
 - tree and state, terminal replay/input, workspaces and tabs, notifications;
-- frames of the phone-sized browser copy, plus taps, scrolls and typing on it;
+- frames of the phone-sized browser copy, plus taps, scrolls and typing on it (web pages only: `http` and `https`, never `file:`);
 - markdown files that are already open in a tab;
 - the transcript of the Claude Code session cmux reports in a terminal (only files under `~/.claude/projects`).
 

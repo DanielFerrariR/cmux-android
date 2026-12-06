@@ -26,6 +26,18 @@ const MOBILE_UA =
 const PAGE_IDLE_MS = 5 * 60 * 1000; // close a copy nobody looked at for this long
 const CHROME_IDLE_MS = 10 * 60 * 1000; // quit Chrome when no copies are left this long
 
+/// The copy only opens web pages (localhost included), never file: or
+/// browser-internal URLs.
+function isWebUrl(url) {
+  if (typeof url !== 'string') return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function chromePath() {
   return CHROME_PATHS.find((p) => fs.existsSync(p)) ?? null;
 }
@@ -197,7 +209,9 @@ export class PhoneBrowser {
   async shot(surfaceId, { width, height, dpr }) {
     const { cdp, pg } = await this.#page(surfaceId, { width, height, dpr });
     const mac = await this.macUrl(surfaceId).catch(() => null);
-    if (mac && mac !== pg.syncedUrl) {
+    // Only web pages: a file: or chrome: page would expose the Mac's files
+    // or browser internals to the phone.
+    if (mac && mac !== pg.syncedUrl && isWebUrl(mac)) {
       pg.syncedUrl = mac;
       await cdp.send('Page.navigate', { url: mac }, pg.sessionId);
       await new Promise((r) => setTimeout(r, 400));
@@ -269,7 +283,7 @@ export class PhoneBrowser {
         await cdp.send('Page.reload', {}, pg.sessionId);
         break;
       case 'navigate':
-        if (typeof url !== 'string' || !/^(https?|file):/i.test(url)) {
+        if (!isWebUrl(url)) {
           throw Object.assign(new Error('invalid url'), { status: 400 });
         }
         await cdp.send('Page.navigate', { url }, pg.sessionId);
