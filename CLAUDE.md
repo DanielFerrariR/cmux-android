@@ -17,7 +17,8 @@ allowlisted slice of the cmux control socket. Public repo, MIT, unofficial.
   `bridge.test.mjs` runs the bridge against a fake cmux socket.
 - `packages/shannon_lints`: Shannon's own checks (`dart run shannon_lints`
   in `app/`): file and function length, and the deprecated Material rule.
-- `docs/`: Play listing text and store images. `scripts/check.sh`: all checks.
+- `docs/`: Play listing text, store images, and `adr/` (architecture
+  decisions). `scripts/check.sh`: all checks.
 
 ## Checks
 
@@ -31,6 +32,12 @@ allowlisted slice of the cmux control socket. Public repo, MIT, unofficial.
   `cd bridge && npm run -s check`.
 
 ## Rules
+
+Before changing how the phone treats the Mac terminal, what the bridge
+exposes, where data goes, pairing, releases or the Material setup, read the
+matching ADR in `docs/adr/` (index in its README). A new lasting decision gets
+a new ADR.
+
 
 - **The bridge has no runtime dependencies.** `bridge/package.json` holds dev
   tools only. Use Node's standard library.
