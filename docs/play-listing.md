@@ -53,7 +53,7 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 | Ads | No ads |
 | Content rating | Category "All other app types". No violence, sexual content, language, drugs or gambling. No user-to-user communication, no location sharing, no digital purchases inside the app. Yes to "web access", since browser tabs and links can show any page |
 | Target audience | 18 and over only. Not designed for children |
-| Data safety | No data collected or shared by Shannon. Pending: whether ML Kit's diagnostics must be declared (see "Open questions") |
+| Data safety | No data collected or shared. The QR scanner is ZXing, which runs on the phone only |
 | Government apps | No |
 | Financial features | None |
 | Health | None |
@@ -70,6 +70,5 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 ## Open questions
 
 1. **App access for review.** Google reviewers can't pair with a Mac, so the plan is a written explanation plus an unlisted video of the whole flow: running the installer on the Mac, scanning the QR code, the chat, answering a question, a terminal, markdown and browser tabs, and a notification. If review still fails, fall back to a built-in demo mode.
-2. **ML Kit and data safety.** Check Google's ML Kit data-disclosure guidance for the barcode scanner, or switch to the bundled model, which works offline.
-3. **Permissions.** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` needs justifying or replacing by a link to the system setting, and the `remoteMessaging` foreground service needs its declaration and a video.
-4. **Closed test.** A personal account may need 12 testers for 14 days before production.
+2. **Permissions.** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` needs justifying or replacing by a link to the system setting, and the `remoteMessaging` foreground service needs its declaration and a video.
+3. **Closed test.** A personal account may need 12 testers for 14 days before production.

@@ -17,7 +17,7 @@ Shannon is an Android app that connects your phone to cmux on your own Mac. This
 
 Shannon itself doesn't collect, sell or share personal data.
 
-The QR scanner uses Google's ML Kit, which runs on the phone. Google may collect limited diagnostic and usage information from ML Kit (such as device and app information and performance metrics) to maintain and improve it. Google's privacy policy covers that: https://policies.google.com/privacy
+The QR scanner (ZXing, an open-source library) runs entirely on the phone and sends nothing anywhere.
 
 Your connection relies on Tailscale, which you install and sign in to separately. It is covered by Tailscale's own privacy policy.
 
