@@ -189,10 +189,47 @@ class _EventsTaskHandler extends TaskHandler {
   /// The tab the app shows right now (null when it's in the background).
   String? _visibleSurface;
 
-  /// Notification ids already alerted (or already unread when the service
-  /// started), oldest first, so a reconnect alerts each one once.
+  /// Notification ids already alerted (or already unread when the Mac was
+  /// paired), oldest first, so a reconnect alerts each one once. Saved per
+  /// Mac, so a restart of the service (reboot, app update, app launch)
+  /// still alerts what arrived while it was down.
   final _seen = <String>{};
+
+  /// The Mac [_seen] belongs to; null until loaded.
+  String? _seenFor;
+
+  /// False until the first sync with this Mac, which only records what is
+  /// already unread: on first pairing that's old news.
   bool _seeded = false;
+
+  static const _kSeen = 'seen_notifications';
+
+  /// Loads the ids saved for [conn], unless they're already loaded.
+  Future<void> _loadSeen(BridgeConnection conn) async {
+    if (_seenFor == conn.label) return;
+    _seenFor = conn.label;
+    _seen.clear();
+    _seeded = false;
+    try {
+      final raw = await FlutterForegroundTask.getData<String>(key: _kSeen);
+      final saved = raw == null ? null : jsonDecode(raw) as Map;
+      if (saved != null && saved['mac'] == conn.label) {
+        _seen.addAll((saved['ids'] as List).whereType<String>());
+        _seeded = true;
+      }
+    } catch (_) {
+      // Unreadable: treat it as a first pairing.
+    }
+  }
+
+  Future<void> _saveSeen() async {
+    final mac = _seenFor;
+    if (mac == null) return;
+    await FlutterForegroundTask.saveData(
+      key: _kSeen,
+      value: jsonEncode({'mac': mac, 'ids': _seen.toList()}),
+    );
+  }
 
   /// Records [id]; false if it was already seen.
   bool _markSeen(String id) {
@@ -221,6 +258,8 @@ class _EventsTaskHandler extends TaskHandler {
       FlutterForegroundTask.updateService(notificationText: 'Not configured');
       return;
     }
+    await _loadSeen(conn);
+    if (_stopped) return;
     _sub?.cancel();
     _sub = bridgeEvents(conn).listen(
       (e) {
@@ -234,7 +273,10 @@ class _EventsTaskHandler extends TaskHandler {
           _catchUp(conn);
         } else if (e.event == 'notification') {
           final id = e.data['id'] as String?;
-          if (id != null && !_markSeen(id)) return;
+          if (id != null) {
+            if (!_markSeen(id)) return;
+            _saveSeen();
+          }
           _alert(e.data);
           FlutterForegroundTask.sendDataToMain({'type': 'notification'});
         }
@@ -254,7 +296,7 @@ class _EventsTaskHandler extends TaskHandler {
 
   /// Events sent while the stream was down are lost, so after each
   /// (re)connect, alert the unread notifications not seen yet. The first
-  /// sync after the service starts only records them: those are old news.
+  /// sync with a newly paired Mac only records them: those are old news.
   Future<void> _catchUp(BridgeConnection conn) async {
     final client = BridgeClient(conn);
     try {
@@ -262,16 +304,20 @@ class _EventsTaskHandler extends TaskHandler {
       final list = ((r as Map)['notifications'] as List? ?? const [])
           .whereType<Map>()
           .map((m) => m.cast<String, dynamic>());
-      var fresh = false;
+      var fresh = false, changed = false;
       for (final n in list) {
         final id = n['id'] as String?;
         if (id == null || n['is_read'] == true || !_markSeen(id)) continue;
+        changed = true;
         if (_seeded) {
           _alert(n);
           fresh = true;
         }
       }
-      _seeded = true;
+      if (!_seeded || changed) {
+        _seeded = true;
+        await _saveSeen();
+      }
       if (fresh) FlutterForegroundTask.sendDataToMain({'type': 'notification'});
     } catch (_) {
       // The next reconnect tries again.

@@ -70,6 +70,8 @@ class BridgeConnection {
   static Future<void> clear() async {
     await _storage.deleteAll();
     await FlutterForegroundTask.removeData(key: 'bridge');
+    // Pairing again starts afresh: what's unread then is old news.
+    await FlutterForegroundTask.removeData(key: 'seen_notifications');
   }
 
   static Future<BridgeConnection?> loadForService() async {
