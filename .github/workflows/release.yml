@@ -78,6 +78,13 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
+      - name: Check the bridge
+        working-directory: bridge
+        run: |
+          for f in *.mjs; do node --check "$f"; done
+          bash -n shannon-bridge
+          python3 -m unittest test_cmux_json -q
+
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test

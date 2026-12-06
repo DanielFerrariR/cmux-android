@@ -46,6 +46,11 @@ find_tailscale() {
 }
 
 find_node() {
+  # Installed with Homebrew: use Homebrew's own Node (a stable path), not
+  # whichever one comes first in this shell (nvm's changes with versions).
+  case "$HERE" in
+    */opt/shannon-bridge/libexec) [ -x "${HERE%/opt/*}/opt/node/bin/node" ] && echo "${HERE%/opt/*}/opt/node/bin/node" && return ;;
+  esac
   command -v node 2>/dev/null && return
   for p in /opt/homebrew/bin/node /usr/local/bin/node; do [ -x "$p" ] && echo "$p" && return; done
   ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -V | tail -1
