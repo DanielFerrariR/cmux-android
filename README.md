@@ -75,7 +75,7 @@ Security model:
 
 ## Setup
 
-You need a Mac with [cmux](https://cmux.com) and [Homebrew](https://brew.sh), an Android phone, and a free [Tailscale](https://tailscale.com/download) account.
+You need a Mac with [cmux](https://cmux.com) and [Homebrew](https://brew.sh), an Android phone, and a free [Tailscale](https://tailscale.com/download) account. No Homebrew yet? Install it with the one command on [brew.sh](https://brew.sh), or see [From a clone, without Homebrew](#from-a-clone-without-homebrew).
 
 ### 1. Tailscale on both devices
 

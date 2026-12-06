@@ -26,8 +26,8 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 > Shannon talks only to your own Mac, over your Tailscale network. There are no Shannon servers, no accounts, no analytics and no ads, and notifications don't go through Google push. A small bridge on the Mac exposes only an allowlisted part of cmux, behind a token.
 >
 > WHAT YOU NEED
-> • A Mac running cmux, with Homebrew
-> • Tailscale on the Mac and the phone, signed in to the same account
+> • A Mac running cmux (cmux.com), with Homebrew (brew.sh)
+> • Tailscale (tailscale.com) on the Mac and the phone, signed in to the same account
 > • For browser tabs: Chrome, Chromium, Edge or Brave on the Mac
 >
 > SETUP IN THREE STEPS

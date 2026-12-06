@@ -124,20 +124,24 @@ class _ConnectScreenState extends State<ConnectScreen> {
             const SizedBox(height: 24),
             const _Step(
               n: 1,
-              title: 'Tailscale on both devices',
-              body: 'Install Tailscale on your Mac and on this phone, and sign in to the same account on both.',
-              link: ('Get Tailscale', 'https://tailscale.com/download'),
+              title: 'Connect both devices with Tailscale',
+              body: 'Install Tailscale on your Mac and on this phone, sign in to the same account on both, and keep it switched on.',
+              links: [('Get Tailscale', 'https://tailscale.com/download')],
             ),
             const _Step(
               n: 2,
-              title: 'The bridge on your Mac',
-              body: 'With cmux and Homebrew installed, run this in a terminal on the Mac:',
+              title: 'Install the bridge on your Mac',
+              body: 'The bridge is a small background service that lets this app reach cmux. With cmux and Homebrew installed, open Terminal on the Mac and run:',
+              links: [
+                ('Get cmux', 'https://cmux.com'),
+                ('Get Homebrew', 'https://brew.sh'),
+              ],
               command: '$_installCommand\nshannon-bridge setup',
             ),
             const _Step(
               n: 3,
-              title: 'Pair',
-              body: 'Scan the QR code it shows, or type the Mac, port and token below. To see them again, run: shannon-bridge pair',
+              title: 'Pair this phone',
+              body: 'The command ends by showing a QR code. Tap Scan setup QR and point the camera at it. Or type the Mac, port and token it lists into the fields below. To show them again, run: shannon-bridge pair',
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
@@ -245,14 +249,14 @@ class _Step extends StatelessWidget {
     required this.n,
     required this.title,
     required this.body,
-    this.link,
+    this.links = const [],
     this.command,
   });
 
   final int n;
   final String title;
   final String body;
-  final (String, String)? link;
+  final List<(String, String)> links;
   final String? command;
 
   @override
@@ -261,7 +265,7 @@ class _Step extends StatelessWidget {
     final mono = TextStyle(
       fontFamily: kMonoFont,
       fontFamilyFallback: kMonoFallback,
-      fontSize: 12,
+      fontSize: 10.5,
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -291,6 +295,24 @@ class _Step extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(body, style: TextStyle(color: t.muted, fontSize: 13)),
+                if (links.isNotEmpty)
+                  Wrap(
+                    spacing: 16,
+                    children: [
+                      for (final (label, url) in links)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => launchUrl(
+                            Uri.parse(url),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          child: Text(label),
+                        ),
+                    ],
+                  ),
                 if (command != null) ...[
                   const SizedBox(height: 8),
                   Container(
@@ -321,21 +343,6 @@ class _Step extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (link != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () => launchUrl(
-                        Uri.parse(link!.$2),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: Text(link!.$1),
-                    ),
-                  ),
               ],
             ),
           ),
