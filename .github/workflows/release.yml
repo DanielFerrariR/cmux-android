@@ -79,7 +79,12 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       # Syntax, the Python and node tests, and oxlint (see bridge/package.json).
+      # The node tests include running the bridge against a fake cmux socket.
       - name: Check the bridge
         working-directory: bridge
         run: |
@@ -91,9 +96,17 @@ jobs:
         run: |
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
+          dart run shannon_lints
           dart run dependency_validator
           dart run undead --mode=closed-app --fail-on-undead
       - run: flutter test
+
+      - name: Check the lints package
+        working-directory: packages/shannon_lints
+        run: |
+          dart pub get
+          dart analyze
+          dart test
 
       - name: Build APK
         run: |
