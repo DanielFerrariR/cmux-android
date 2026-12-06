@@ -113,7 +113,7 @@ shannon-bridge status     # is the bridge running, and can it reach cmux?
 shannon-bridge rotate     # new token (pair the phone again)
 shannon-bridge restart    # restart the service
 shannon-bridge uninstall  # remove the LaunchAgent; explains how to restore cmuxOnly
-brew upgrade shannon-bridge   # update (the service restarts by itself)
+brew upgrade shannon-bridge && shannon-bridge restart   # update
 ```
 
 Logs are in `~/Library/Logs/cmux-bridge/bridge.log`.
