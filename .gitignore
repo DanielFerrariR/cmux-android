@@ -32,3 +32,4 @@ socket-password
 .idea/
 .vscode/
 node_modules/
+packages/*/.dart_tool/

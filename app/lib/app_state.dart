@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/bridge_client.dart';

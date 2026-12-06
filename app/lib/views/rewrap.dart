@@ -1,9 +1,8 @@
 import 'dart:math';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'terminal_view.dart' show TerminalRun;
+import 'terminal_rows.dart';
 
 /// Re-wraps terminal rows laid out for a wide (Mac) terminal to [cols] columns
 /// on the phone, without resizing the terminal itself.

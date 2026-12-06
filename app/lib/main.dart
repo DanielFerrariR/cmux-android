@@ -1,6 +1,5 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/connection.dart';
@@ -9,6 +8,7 @@ import 'screens/connect_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/notify_service.dart';
 import 'theme.dart';
+import 'widgets/legacy_material_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -115,8 +115,11 @@ class CmuxAppState extends State<CmuxApp> {
             title: 'Shannon',
             debugShowCheckedModeBanner: false,
             theme: widget.theme.themeData,
-            builder: (context, child) =>
-                app == null ? child! : AppStateScope(state: app, child: child!),
+            builder: (context, child) => LegacyMaterialBridge(
+              child: app == null
+                  ? child!
+                  : AppStateScope(state: app, child: child!),
+            ),
             home: app == null
                 ? ConnectScreen(
                     initial: widget.initialConnection,

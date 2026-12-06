@@ -1,12 +1,6 @@
 import 'dart:convert';
 
-// Flutter 3.47 deprecated package:flutter/material.dart for package:material_ui,
-// but the markdown renderer (flutter_markdown_plus) still takes Flutter's own
-// Material types (ThemeData, TextTheme…), which are different classes from
-// material_ui's and don't mix. The app stays on Flutter's Material, with the
-// deprecation silenced at each import, until that package moves.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/models.dart';

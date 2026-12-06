@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
@@ -116,7 +115,7 @@ class _MarkdownTabState extends State<MarkdownTab> with _ActivePolling {
       );
     }
     final base = Theme.of(context).textTheme;
-    final sheet = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+    final sheet = MarkdownStyleSheet(
       p: base.bodyMedium?.copyWith(color: t.fg, height: 1.45),
       h1: base.headlineSmall?.copyWith(
         color: t.fg,

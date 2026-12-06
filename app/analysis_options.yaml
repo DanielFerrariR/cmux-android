@@ -38,3 +38,13 @@ linter:
     - prefer_single_quotes
     - unnecessary_lambdas
     - use_super_parameters
+
+# Shannon's own checks: `dart run shannon_lints` (packages/shannon_lints).
+shannon_lints:
+  max_file_lines: 800
+  max_function_lines: 120
+  max_build_method_lines: 150
+  # The only file allowed to use the deprecated Material library, until
+  # flutter_markdown_plus moves to material_ui.
+  allow_deprecated:
+    - lib/widgets/legacy_material_bridge.dart

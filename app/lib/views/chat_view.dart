@@ -1,6 +1,5 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
@@ -346,7 +345,7 @@ MarkdownStyleSheet chatMarkdownSheet(
     color: t.termFg,
   );
   final bold = body.copyWith(fontWeight: FontWeight.bold);
-  return MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+  return MarkdownStyleSheet(
     p: body,
     listBullet: body.copyWith(color: t.muted),
     strong: const TextStyle(fontWeight: FontWeight.bold),

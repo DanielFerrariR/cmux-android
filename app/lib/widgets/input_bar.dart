@@ -1,85 +1,18 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/bridge_client.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import 'command_palette.dart';
 import 'composer.dart';
+import 'extra_keys.dart';
 
-/// A key on the extra-keys bar. [key] is a `surface.send_key` name.
-class _ExtraKey {
-  const _ExtraKey(
-    this.label, {
-    this.key,
-    this.modifier,
-    this.tooltip,
-    this.icon,
-  });
-  final String label;
-  final IconData? icon; // drawn instead of a glyph the mono font renders small
-  final String? key;
-  final String? modifier; // ctrl | alt
-  final String? tooltip;
-}
-
-const _keys = <_ExtraKey>[
-  // First screen: interrupt, mode, then what answering a menu needs
-  // (↑ ↓ ↵) and ^C; text-editing keys come after.
-  _ExtraKey('Esc', key: 'escape'),
-  _ExtraKey(
-    '⇧Tab',
-    key: 'shift+tab',
-    tooltip: 'Shift+Tab (cycle Claude Code mode)',
-  ),
-  _ExtraKey('↑', key: 'up'),
-  _ExtraKey('↓', key: 'down'),
-  _ExtraKey('', key: 'enter', tooltip: 'Enter', icon: Icons.keyboard_return),
-  _ExtraKey('^C', key: 'ctrl+c', tooltip: 'Ctrl+C'),
-  _ExtraKey('Tab', key: 'tab'),
-  _ExtraKey('Ctrl', modifier: 'ctrl'),
-  _ExtraKey('Alt', modifier: 'alt'),
-  _ExtraKey('←', key: 'left'),
-  _ExtraKey('→', key: 'right'),
-  _ExtraKey('^R', key: 'ctrl+r', tooltip: 'Ctrl+R'),
-  _ExtraKey('^L', key: 'ctrl+l', tooltip: 'Ctrl+L'),
-  _ExtraKey('^D', key: 'ctrl+d', tooltip: 'Ctrl+D'),
-  _ExtraKey('^Z', key: 'ctrl+z', tooltip: 'Ctrl+Z'),
-  _ExtraKey('Home', key: 'home'),
-  _ExtraKey('End', key: 'end'),
-  _ExtraKey('PgUp', key: 'pageup'),
-  _ExtraKey('PgDn', key: 'pagedown'),
-  _ExtraKey('⌫', key: 'backspace'),
-  _ExtraKey('Del', key: 'delete'),
-];
-
-/// Claude Code's own commands, for when the Mac's list can't be fetched.
-const _fallbackCommands = <SlashCommand>[
-  SlashCommand('clear', 'Clear the conversation and start fresh'),
-  SlashCommand('compact', 'Summarize the conversation to free up context'),
-  SlashCommand('model', 'Choose the model'),
-  SlashCommand('resume', 'Resume an earlier conversation'),
-  SlashCommand('review', 'Review a pull request'),
-  SlashCommand('cost', 'Show the cost and duration of this session'),
-  SlashCommand('context', 'Show what is using the context window'),
-  SlashCommand('init', 'Write a CLAUDE.md for this project'),
-  SlashCommand('memory', 'Edit memory files'),
-  SlashCommand('agents', 'Manage subagents'),
-  SlashCommand('mcp', 'Manage MCP servers'),
-  SlashCommand('permissions', 'Manage tool permissions'),
-  SlashCommand('status', 'Show version, model and account'),
-  SlashCommand('help', 'Show help'),
-  SlashCommand('exit', 'Exit Claude Code'),
-];
-
-/// How long a fetched "/" or "@" list is reused before asking the Mac again.
 const _listFresh = Duration(seconds: 30);
 
 class InputBar extends StatefulWidget {
@@ -407,7 +340,7 @@ class _InputBarState extends State<InputBar> {
     _clearModifiers();
   }
 
-  Future<void> _onExtraKey(_ExtraKey k) async {
+  Future<void> _onExtraKey(ExtraKey k) async {
     unawaited(HapticFeedback.selectionClick());
     if (k.modifier == 'ctrl') {
       setState(() {
@@ -524,14 +457,14 @@ class _InputBarState extends State<InputBar> {
 
   Future<void> _openPalette() async {
     unawaited(_ensureList(PickerKind.commands));
-    final picked = await showModalBottomSheet<_PaletteResult>(
+    final picked = await showModalBottomSheet<PaletteResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _CommandPalette(
+      builder: (_) => CommandPalette(
         commands: _commands?.isNotEmpty ?? false
             ? _commands!
-            : _fallbackCommands,
+            : fallbackCommands,
       ),
     );
     if (picked == null) return;
@@ -571,7 +504,7 @@ class _InputBarState extends State<InputBar> {
               PickerPanel(
                 kind: _trigger!.kind,
                 commands: rankCommands(
-                  _commands ?? _fallbackCommands,
+                  _commands ?? fallbackCommands,
                   _trigger!.query,
                 ),
                 files: rankFiles(_files ?? const [], _trigger!.query),
@@ -581,12 +514,21 @@ class _InputBarState extends State<InputBar> {
                 onFile: _pickFile,
               )
             else if (online && _awaitingHuman)
-              _quickReplies(theme),
+              QuickReplies(
+                onText: (t) => unawaited(_sendRaw(t)),
+                onKey: (k) => unawaited(_sendKey(k)),
+              ),
             IgnorePointer(
               ignoring: !online,
               child: Opacity(
                 opacity: online ? 1 : 0.4,
-                child: _extraKeys(theme),
+                child: ExtraKeysBar(
+                  ctrl: _ctrl,
+                  ctrlLock: _ctrlLock,
+                  alt: _alt,
+                  altLock: _altLock,
+                  onKey: (k) => unawaited(_onExtraKey(k)),
+                ),
               ),
             ),
             Padding(
@@ -674,151 +616,6 @@ class _InputBarState extends State<InputBar> {
     );
   }
 
-  Widget _quickReplies(ThemeController theme) {
-    final replies = <(String, Future<void> Function())>[
-      ('1', () => _sendRaw('1')),
-      ('2', () => _sendRaw('2')),
-      ('3', () => _sendRaw('3')),
-      ('y', () => _sendRaw('y')),
-      ('n', () => _sendRaw('n')),
-      ('Enter', () => _sendKey('enter')),
-      ('Esc', () => _sendKey('escape')),
-      ('⇧Tab', () => _sendKey('shift+tab')),
-    ];
-    return Container(
-      height: 40,
-      color: theme.flash.withValues(alpha: 0.12),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.front_hand, size: 16, color: theme.flash),
-          ),
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final r in replies)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 3,
-                      vertical: 6,
-                    ),
-                    child: ActionChip(
-                      label: Text(
-                        r.$1,
-                        style: TextStyle(
-                          fontFamily: kMonoFont,
-                          fontFamilyFallback: kMonoFallback,
-                          color: theme.fg,
-                          fontSize: 13,
-                        ),
-                      ),
-                      backgroundColor: theme.surfaceHigh,
-                      side: BorderSide(
-                        color: theme.accent.withValues(alpha: 0.6),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        r.$2();
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _extraKeys(ThemeController theme) {
-    return SizedBox(
-      height: 42,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        children: [
-          for (final k in _keys)
-            _keyButton(
-              theme,
-              label: k.label,
-              icon: k.icon,
-              active:
-                  (k.modifier == 'ctrl' && _ctrl) ||
-                  (k.modifier == 'alt' && _alt),
-              locked:
-                  (k.modifier == 'ctrl' && _ctrlLock) ||
-                  (k.modifier == 'alt' && _altLock),
-              onTap: () => _onExtraKey(k),
-              tooltip: k.tooltip,
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _keyButton(
-    ThemeController theme, {
-    required String label,
-    required VoidCallback onTap,
-    bool active = false,
-    bool locked = false,
-    String? tooltip,
-    IconData? icon,
-  }) {
-    final child = Material(
-      color: active
-          ? theme.accent.withValues(alpha: locked ? 0.45 : 0.25)
-          : theme.surfaceHigh,
-      borderRadius: BorderRadius.circular(7),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(7),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: active ? theme.accent : theme.divider,
-              width: locked ? 2 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null)
-                Icon(
-                  icon,
-                  size: label.isEmpty ? 17 : 15,
-                  color: active ? theme.accent : theme.fg,
-                ),
-              if (icon != null && label.isNotEmpty) const SizedBox(width: 4),
-              if (label.isNotEmpty)
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: kMonoFont,
-                    fontFamilyFallback: kMonoFallback,
-                    fontSize: 13,
-                    color: active ? theme.accent : theme.fg,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: tooltip == null ? child : Tooltip(message: tooltip, child: child),
-    );
-  }
-
   Widget _roundIcon(
     ThemeController theme,
     IconData icon,
@@ -875,199 +672,4 @@ class _InputBarState extends State<InputBar> {
       ),
     );
   }
-}
-
-// -----------------------------------------------------------------------------
-// Command palette
-// -----------------------------------------------------------------------------
-
-class _PaletteResult {
-  _PaletteResult(this.text, this.sendNow);
-  final String text;
-  final bool sendNow;
-}
-
-class _CommandPalette extends StatefulWidget {
-  const _CommandPalette({required this.commands});
-
-  final List<SlashCommand> commands;
-
-  @override
-  State<_CommandPalette> createState() => _CommandPaletteState();
-}
-
-class _CommandPaletteState extends State<_CommandPalette> {
-  static const _prefsKey = 'custom_snippets_v1';
-  final _search = TextEditingController();
-  List<String> _snippets = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prefsKey);
-    setState(() {
-      _snippets = raw == null
-          ? ['git status', 'git diff --stat', 'ls -la']
-          : List<String>.from(jsonDecode(raw) as List<Object?>);
-    });
-  }
-
-  Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(_snippets));
-  }
-
-  Future<void> _addOrEdit([int? index]) async {
-    final ctl = TextEditingController(
-      text: index == null ? '' : _snippets[index],
-    );
-    final v = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(index == null ? 'New snippet' : 'Edit snippet'),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          style: const TextStyle(fontFamily: kMonoFont),
-        ),
-        actions: [
-          if (index != null)
-            TextButton(
-              onPressed: () => Navigator.pop(c, '\u0000delete'),
-              child: const Text('Delete'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, ctl.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (v == null) return;
-    setState(() {
-      if (v == '\u0000delete' && index != null) {
-        _snippets.removeAt(index);
-      } else if (v.isNotEmpty) {
-        if (index == null) {
-          _snippets.add(v);
-        } else {
-          _snippets[index] = v;
-        }
-      }
-    });
-    unawaited(_save());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = CmuxTheme.of(context);
-    final q = _search.text.trim().toLowerCase();
-    final cmds = rankCommands(widget.commands, q);
-    final snips = _snippets
-        .asMap()
-        .entries
-        .where((e) => e.value.toLowerCase().contains(q))
-        .toList();
-
-    Widget tile(String text, {VoidCallback? onEdit, String? about}) => ListTile(
-      dense: true,
-      title: Text(
-        text,
-        style: TextStyle(
-          fontFamily: kMonoFont,
-          fontFamilyFallback: kMonoFallback,
-          color: theme.fg,
-        ),
-      ),
-      subtitle: Text(
-        about == null || about.isEmpty
-            ? 'Tap to insert · long-press to send'
-            : about,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: theme.muted, fontSize: 11),
-      ),
-      trailing: onEdit == null
-          ? null
-          : IconButton(
-              icon: Icon(Icons.edit, size: 18, color: theme.muted),
-              onPressed: onEdit,
-            ),
-      onTap: () => Navigator.pop(context, _PaletteResult(text, false)),
-      onLongPress: () => Navigator.pop(context, _PaletteResult(text, true)),
-    );
-
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.65,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Search commands & snippets',
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  _header(theme, 'Commands and skills'),
-                  for (final c in cmds)
-                    tile('/${c.name}', about: c.description),
-                  _header(
-                    theme,
-                    'My snippets',
-                    action: IconButton(
-                      icon: const Icon(Icons.add),
-                      onPressed: _addOrEdit,
-                    ),
-                  ),
-                  for (final e in snips)
-                    tile(e.value, onEdit: () => _addOrEdit(e.key)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _header(ThemeController theme, String text, {Widget? action}) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 2),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                text.toUpperCase(),
-                style: TextStyle(
-                  color: theme.muted,
-                  fontSize: 11,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ?action,
-          ],
-        ),
-      );
 }
