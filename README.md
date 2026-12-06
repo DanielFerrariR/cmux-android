@@ -168,3 +168,5 @@ Without these secrets the workflow fails instead of publishing an APK that can't
 ## License
 
 MIT. See [LICENSE](LICENSE). JetBrains Mono is bundled under the SIL Open Font License (`app/assets/fonts/OFL.txt`), and so are subsets of Noto Sans Symbols and Noto Sans Symbols 2 (`app/assets/fonts/Noto-OFL.txt`), which draw the symbols JetBrains Mono lacks, as macOS's system fonts do on the Mac.
+
+The license covers the code, not the name or the logo. "Shannon" and the Shannon logo identify this project: you're welcome to fork it, but please give a published fork, or an app built from it, its own name and icon.
