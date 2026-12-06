@@ -1,8 +1,8 @@
 import 'dart:ui';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shannon/api/connection.dart';
 import 'package:shannon/models/models.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // Shapes follow real cmux socket replies (mobile.workspace.list,
 // extension.sidebar.snapshot, terminal.replay → cmux.render-grid.v1).
@@ -80,7 +80,7 @@ final _replay = <String, dynamic>{
 
 final _state = <String, dynamic>{
   'workspaces': {
-    'groups': [],
+    'groups': <Object?>[],
     'workspaces': [
       {
         'id': 'WS-B',
@@ -149,7 +149,7 @@ final _state = <String, dynamic>{
         'pull_request_urls': ['https://github.com/o/r/pull/42'],
         'latest_notification_text': 'Claude is waiting',
       },
-      {'id': 'WS-B', 'index': 1, 'git_branches': []},
+      {'id': 'WS-B', 'index': 1, 'git_branches': <Object?>[]},
     ],
   },
   'notifications': [
@@ -165,7 +165,7 @@ final _state = <String, dynamic>{
     'background': '#101010',
     'foreground': '#EEEEEE',
     'cursor': '#4C8DFF',
-    'palette': [],
+    'palette': <Object?>[],
   },
 };
 

@@ -11,7 +11,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../theme.dart';
 
-/// Polls while [active]; subclasses implement [poll].
+/// Polls while `active`; subclasses implement [poll].
 mixin _ActivePolling<T extends StatefulWidget> on State<T> {
   Timer? _timer;
   bool _busy = false;
@@ -268,8 +268,8 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
             .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
-    await Future.delayed(const Duration(milliseconds: 250));
-    if (mounted) poll();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (mounted) unawaited(poll());
   }
 
   void _openOnPhone() {
@@ -279,7 +279,7 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
     if (uri == null) return;
     final host = uri.host;
     if (host == 'localhost' || host == '127.0.0.1' || host == '0.0.0.0') {
-      showDialog(
+      showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Local URL'),
@@ -494,7 +494,9 @@ class _BrowserTabState extends State<BrowserTab> with _ActivePolling {
     if (v == null || v.isEmpty || !mounted) return;
     final url = v.contains('://') ? v : 'https://$v';
     final client = AppStateScope.read(context).client;
-    _act(() => client.browserNav(widget.surface.id, 'navigate', url: url));
+    unawaited(
+      _act(() => client.browserNav(widget.surface.id, 'navigate', url: url)),
+    );
   }
 }
 

@@ -1,0 +1,14 @@
+{
+  "name": "shannon-bridge-dev",
+  "private": true,
+  "description": "Dev tools for the bridge. The bridge itself has no dependencies; Homebrew installs only the .mjs, launcher and Python files.",
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint",
+    "test": "node --test",
+    "check": "for f in *.mjs; do node --check \"$f\" || exit 1; done && bash -n shannon-bridge && python3 -m unittest test_cmux_json -q && npm run lint && npm test"
+  },
+  "devDependencies": {
+    "oxlint": "1.96.0"
+  }
+}

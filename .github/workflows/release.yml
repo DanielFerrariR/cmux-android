@@ -79,16 +79,20 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
+      # Syntax, the Python and node tests, and oxlint (see bridge/package.json).
       - name: Check the bridge
         working-directory: bridge
         run: |
-          for f in *.mjs; do node --check "$f"; done
-          bash -n shannon-bridge
-          python3 -m unittest test_cmux_json -q
-          node --test composer.test.mjs
+          npm ci --silent
+          npm run -s check
 
       - run: flutter pub get
-      - run: flutter analyze
+      - name: Check the app
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          dart run dependency_validator
+          dart run undead --mode=closed-app --fail-on-undead
       - run: flutter test
 
       - name: Build APK

@@ -149,6 +149,8 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
+Before pushing, run every check CI runs: `scripts/check.sh`. It covers the bridge (syntax, tests, oxlint) and the app (format, strict analysis, unused dependencies, dead code, tests). The bridge's lint tools come from `bridge/package.json`; run `npm ci` in `bridge/` once.
+
 Release signing uses `app/android/key.properties` if it exists, and falls back to the debug key otherwise. That file is **never committed**. To create your own:
 
 ```sh

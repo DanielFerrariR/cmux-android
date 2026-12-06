@@ -43,13 +43,11 @@ class NotifyService {
       ),
       iosNotificationOptions: const IOSNotificationOptions(
         showNotification: false,
-        playSound: false,
       ),
       foregroundTaskOptions: ForegroundTaskOptions(
         eventAction: ForegroundTaskEventAction.repeat(60000),
         autoRunOnBoot: true,
         autoRunOnMyPackageReplaced: true,
-        allowWakeLock: true,
         allowWifiLock: true,
       ),
     );
@@ -145,7 +143,7 @@ class NotifyService {
         0x7fffffff;
     await plugin.show(
       id: id,
-      title: title?.isNotEmpty == true ? title : 'Shannon',
+      title: title?.isNotEmpty ?? false ? title : 'Shannon',
       body: [
         if (body.isNotEmpty) body,
         if (tab != null && tab.isNotEmpty) tab,
@@ -163,7 +161,6 @@ class NotifyService {
             body.isEmpty ? (tab ?? '') : '$body${tab != null ? '\n$tab' : ''}',
           ),
           subText: tab,
-          autoCancel: true,
         ),
       ),
       payload: jsonEncode({
@@ -248,19 +245,21 @@ class _EventsTaskHandler extends TaskHandler {
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     await NotifyService._initPlugin();
-    _connect();
+    unawaited(_connect());
   }
 
   Future<void> _connect() async {
     if (_stopped) return;
     final conn = await BridgeConnection.loadForService();
     if (conn == null) {
-      FlutterForegroundTask.updateService(notificationText: 'Not configured');
+      unawaited(
+        FlutterForegroundTask.updateService(notificationText: 'Not configured'),
+      );
       return;
     }
     await _loadSeen(conn);
     if (_stopped) return;
-    _sub?.cancel();
+    unawaited(_sub?.cancel());
     _sub = bridgeEvents(conn).listen(
       (e) {
         _backoff = 1;
@@ -302,7 +301,7 @@ class _EventsTaskHandler extends TaskHandler {
     try {
       final r = await client.rpc('notification.list');
       final list = ((r as Map)['notifications'] as List? ?? const [])
-          .whereType<Map>()
+          .whereType<Map<Object?, Object?>>()
           .map((m) => m.cast<String, dynamic>());
       var fresh = false, changed = false;
       for (final n in list) {

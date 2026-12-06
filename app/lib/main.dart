@@ -93,7 +93,7 @@ class CmuxAppState extends State<CmuxApp> {
     }
   }
 
-  void forget() async {
+  Future<void> forget() async {
     await BridgeConnection.clear();
     setState(() {
       _app?.dispose();

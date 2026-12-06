@@ -13,7 +13,7 @@ import '../app_state.dart';
 import '../models/models.dart';
 
 /// One top-level item of the sidebar: a group (its anchor workspace is the
-/// header, [members] are the rest, in order) or a workspace in no group.
+/// header, `members` are the rest, in order) or a workspace in no group.
 sealed class TopItem {
   const TopItem();
   String get firstWorkspace;

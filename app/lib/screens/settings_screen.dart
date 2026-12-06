@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,7 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } else {
       await NotifyService.stop();
     }
-    _load();
+    unawaited(_load());
   }
 
   @override
@@ -78,9 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Commands to check it, pair again, update it or change the token',
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const BridgeHelpScreen())),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const BridgeHelpScreen()),
+            ),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_outlined),
@@ -102,10 +104,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: app.agentConversations,
             onChanged: app.setAgentConversations,
           ),
-          ListTile(
-            leading: const Icon(Icons.battery_saver_outlined),
-            title: const Text('Allow running in background'),
-            subtitle: const Text(
+          const ListTile(
+            leading: Icon(Icons.battery_saver_outlined),
+            title: Text('Allow running in background'),
+            subtitle: Text(
               'Exempt Shannon from battery optimization so Android doesn\'t stop the connection.',
             ),
             onTap: NotifyService.requestBatteryExemption,
@@ -148,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Disconnect & forget this Mac'),
             onTap: () async {
               await NotifyService.stop();
-              if (context.mounted) CmuxApp.of(context).forget();
+              if (context.mounted) unawaited(CmuxApp.of(context).forget());
             },
           ),
           ListTile(

@@ -417,7 +417,7 @@ let eventsConn = null;
 async function startEventStream() {
   const conn = new SocketConnection('events');
   eventsConn = conn;
-  let retry = 2000;
+  const retry = 2000;
   const restart = () => {
     if (eventsConn !== conn) return;
     eventsConn = null;
@@ -542,8 +542,8 @@ function cleanUserText(t) {
   }
   const cmd = /<command-name>([\s\S]*?)<\/command-name>/.exec(t);
   if (cmd) {
-    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1]?.trim();
-    return cmd[1].trim() + (args ? ' ' + args : '');
+    const cmdArgs = /<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1]?.trim();
+    return cmd[1].trim() + (cmdArgs ? ' ' + cmdArgs : '');
   }
   return t.trim() || null;
 }
@@ -844,8 +844,8 @@ const asHex = (v) => (typeof v === 'string' && HEX_RE.test(v.trim()) ? '#' + v.t
 
 function readDefault(key, domain = CMUX_DEFAULTS_DOMAIN) {
   try {
-    const args = domain ? ['read', domain, key] : ['read', '-g', key];
-    return execFileSync('/usr/bin/defaults', args, {
+    const readArgs = domain ? ['read', domain, key] : ['read', '-g', key];
+    return execFileSync('/usr/bin/defaults', readArgs, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 2000,

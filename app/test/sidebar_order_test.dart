@@ -1,6 +1,6 @@
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shannon/models/models.dart';
 import 'package:shannon/screens/sidebar_order.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 // A sidebar: group G (anchor g, members a, b), then loose x, y.
 CmuxState _state({bool collapsed = false}) {

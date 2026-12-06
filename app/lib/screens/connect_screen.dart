@@ -163,7 +163,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
             Center(
               child: TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const BridgeHelpScreen()),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BridgeHelpScreen(),
+                  ),
                 ),
                 child: const Text('Troubleshooting and bridge commands'),
               ),

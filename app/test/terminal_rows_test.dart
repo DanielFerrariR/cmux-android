@@ -1,8 +1,21 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shannon/models/models.dart';
 import 'package:shannon/views/terminal_view.dart';
-import 'package:flutter_test/flutter_test.dart';
+
+/// One [TerminalRow] per terminal row, built the way the terminal view does.
+List<Widget> buildTerminalRows(
+  RenderGrid grid,
+  TerminalTheme theme,
+  double fontSize,
+) {
+  final cell = measureCell(fontSize);
+  return [
+    for (final runs in gridRunRows(grid, theme, fontSize))
+      TerminalRow(runs: runs, cell: cell),
+  ];
+}
 
 RenderGrid _grid({
   List<Map<String, dynamic>> spans = const [],

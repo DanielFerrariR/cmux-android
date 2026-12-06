@@ -203,8 +203,8 @@ class _TerminalTabState extends State<TerminalTab>
       }
       // Agent prompt state and the transcript change slower.
       if (++_inputStateTick % 3 == 0) {
-        _refreshInputState();
-        _refreshTranscript();
+        unawaited(_refreshInputState());
+        unawaited(_refreshTranscript());
       }
     } on BridgeException catch (e) {
       if (e.code == 'detached') {
@@ -641,7 +641,7 @@ class _TerminalTabState extends State<TerminalTab>
     if (_fit) return _buildFitted(theme, grid);
     // The Mac terminal keeps its size; re-wrap its text for the phone.
     final cell = measureCell(_fontSize);
-    var source = gridRunRows(grid, theme.terminal, _fontSize);
+    final source = gridRunRows(grid, theme.terminal, _fontSize);
     final rows = rewrapRows(
       source,
       sourceCols: grid.columns,
@@ -710,7 +710,7 @@ class _TerminalTabState extends State<TerminalTab>
   }
 }
 
-/// Width and height of one terminal cell at [fontSize] in the bundled mono font.
+/// Width and height of one terminal cell at `fontSize` in the bundled mono font.
 final Map<double, Size> _cellCache = {};
 Size measureCell(double fontSize) {
   return _cellCache.putIfAbsent(fontSize, () {
@@ -784,7 +784,7 @@ class _RowPainter extends CustomPainter {
       }
       if (r.text.trim().isEmpty) continue;
       final tp = TextPainter(
-        text: TextSpan(text: r.text, style: r.style.copyWith(background: null)),
+        text: TextSpan(text: r.text, style: r.style.copyWith()),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
@@ -808,19 +808,6 @@ double runScale(double painted, int cells, double cellWidth) {
   final want = cells * cellWidth;
   if (painted <= 0 || (painted - want).abs() < 0.5) return 1;
   return want / painted;
-}
-
-/// Turns a render grid into one [TerminalRow] per terminal row (scrollback first).
-List<Widget> buildTerminalRows(
-  RenderGrid grid,
-  TerminalTheme theme,
-  double fontSize,
-) {
-  final cell = measureCell(fontSize);
-  return [
-    for (final runs in gridRunRows(grid, theme, fontSize))
-      TerminalRow(runs: runs, cell: cell),
-  ];
 }
 
 /// The runs of every row of [grid] (scrollback first), styled, with the cursor

@@ -67,7 +67,7 @@ class BridgeHelpScreen extends StatelessWidget {
             style: TextStyle(color: t.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
-          _Section('Can\'t connect?'),
+          const _Section('Can\'t connect?'),
           for (final tip in const [
             'Tailscale is switched on, on both the phone and the Mac, with the same account.',
             'cmux is open on the Mac.',
@@ -86,7 +86,7 @@ class BridgeHelpScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 16),
-          _Section('Commands'),
+          const _Section('Commands'),
           for (final (title, what, command) in _commands) ...[
             Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 2),

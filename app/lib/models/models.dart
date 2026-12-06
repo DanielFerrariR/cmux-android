@@ -15,7 +15,10 @@ String? _str(Object? v) => v is String && v.isNotEmpty ? v : null;
 int _int(Object? v, [int fallback = 0]) => v is num ? v.toInt() : fallback;
 bool _bool(Object? v) => v == true;
 List<Map<String, dynamic>> _maps(Object? v) => v is List
-    ? v.whereType<Map>().map((m) => m.cast<String, dynamic>()).toList()
+    ? v
+          .whereType<Map<Object?, Object?>>()
+          .map((m) => m.cast<String, dynamic>())
+          .toList()
     : const [];
 
 /// The live cmux terminal theme (from `terminal.replay` → `terminal_theme`).
@@ -395,7 +398,7 @@ class WorkspaceGroup {
     if (id is! String) return null;
     return WorkspaceGroup(
       id: id,
-      name: (j['name'] as String?)?.trim().isNotEmpty == true
+      name: (j['name'] as String?)?.trim().isNotEmpty ?? false
           ? j['name'] as String
           : 'Group',
       anchorId: j['anchor_workspace_id'] as String?,

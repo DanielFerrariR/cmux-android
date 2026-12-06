@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -293,7 +294,7 @@ class _InputBarState extends State<InputBar> {
         }
       }
       for (final (name, read, image) in picked) {
-        _attach(name, read, image);
+        unawaited(_attach(name, read, image));
       }
       // The keyboard missed text set while the picker was in front, so
       // backspace wouldn't work: reconnect it to the field.
@@ -334,7 +335,7 @@ class _InputBarState extends State<InputBar> {
       a.status = AttachmentStatus.ready;
       // Deleted while it was uploading: don't keep it on the Mac.
       if (!_ctl.attachments.contains(a)) {
-        _app.client.deleteUpload(a.path!).catchError((_) {});
+        unawaited(_app.client.deleteUpload(a.path!).catchError((_) {}));
       }
     } catch (e) {
       a.status = AttachmentStatus.failed;
@@ -354,9 +355,8 @@ class _InputBarState extends State<InputBar> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   AppState get _app => AppStateScope.read(context);
@@ -408,7 +408,7 @@ class _InputBarState extends State<InputBar> {
   }
 
   Future<void> _onExtraKey(_ExtraKey k) async {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     if (k.modifier == 'ctrl') {
       setState(() {
         if (_ctrl && !_ctrlLock) {
@@ -485,7 +485,7 @@ class _InputBarState extends State<InputBar> {
       _ctl.clear();
     }
     if (ok && pressEnter) {
-      await Future.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
       await _pressEnterAfterText();
     }
     if (!mounted) return;
@@ -523,13 +523,13 @@ class _InputBarState extends State<InputBar> {
   }
 
   Future<void> _openPalette() async {
-    _ensureList(PickerKind.commands);
+    unawaited(_ensureList(PickerKind.commands));
     final picked = await showModalBottomSheet<_PaletteResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _CommandPalette(
-        commands: _commands?.isNotEmpty == true
+        commands: _commands?.isNotEmpty ?? false
             ? _commands!
             : _fallbackCommands,
       ),
@@ -659,7 +659,7 @@ class _InputBarState extends State<InputBar> {
                       theme,
                       Icons.send,
                       'Send + Enter (long-press: no Enter)',
-                      () => _submit(),
+                      _submit,
                       filled: true,
                       busy: _sending,
                       enabled: online,
@@ -913,7 +913,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     setState(() {
       _snippets = raw == null
           ? ['git status', 'git diff --stat', 'ls -la']
-          : List<String>.from(jsonDecode(raw));
+          : List<String>.from(jsonDecode(raw) as List<Object?>);
     });
   }
 
@@ -964,7 +964,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
         }
       }
     });
-    _save();
+    unawaited(_save());
   }
 
   @override

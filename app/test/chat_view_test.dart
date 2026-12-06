@@ -1,5 +1,5 @@
-import 'package:shannon/views/chat_view.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shannon/views/chat_view.dart';
 
 void main() {
   test('stacks markdown tables like Claude Code does on a narrow terminal', () {

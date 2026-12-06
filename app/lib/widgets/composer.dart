@@ -183,7 +183,7 @@ String withPaths(String text, List<Attachment> attachments) {
 class SlashCommand {
   const SlashCommand(this.name, [this.description = '', this.source = '']);
 
-  factory SlashCommand.fromJson(Map j) => SlashCommand(
+  factory SlashCommand.fromJson(Map<Object?, Object?> j) => SlashCommand(
     j['name'] as String,
     (j['description'] as String?) ?? '',
     (j['source'] as String?) ?? '',

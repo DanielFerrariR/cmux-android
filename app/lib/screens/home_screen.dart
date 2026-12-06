@@ -200,13 +200,17 @@ class _EmptyState extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
                 ),
                 child: const Text('Connection settings'),
               ),
               TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const BridgeHelpScreen()),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BridgeHelpScreen(),
+                  ),
                 ),
                 child: const Text('Troubleshoot'),
               ),
@@ -329,7 +333,7 @@ class _TabStripState extends State<_TabStrip> {
     SurfaceInfo s,
     bool selected,
   ) {
-    final key = _keys.putIfAbsent(s.id, () => GlobalKey());
+    final key = _keys.putIfAbsent(s.id, GlobalKey.new);
     final agent = ws.agentFor(s.id);
     final unread = (app.state?.unreadForSurface(s.id) ?? 0) > 0;
     return Padding(
@@ -485,7 +489,7 @@ Future<void> showTabActions(
           app.selectSurface(id);
           break;
         }
-        await Future.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       return;
     } else if (action == 'close') {
@@ -628,7 +632,7 @@ class _SidebarState extends State<_Sidebar> {
                     onPressed: () {
                       Navigator.pop(context);
                       Navigator.of(context).push(
-                        MaterialPageRoute(
+                        MaterialPageRoute<void>(
                           builder: (_) => const SettingsScreen(),
                         ),
                       );
@@ -794,7 +798,7 @@ class _SidebarState extends State<_Sidebar> {
       for (var i = 0; i < 10; i++) {
         await app.refresh(force: true);
         if (id == null || app.state?.workspace(id) != null) break;
-        await Future.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       if (id != null) app.selectWorkspace(id);
       if (nav.mounted) nav.pop();

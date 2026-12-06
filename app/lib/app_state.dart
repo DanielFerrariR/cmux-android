@@ -3,9 +3,8 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/bridge_client.dart';
 import 'api/connection.dart';
@@ -112,7 +111,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       agentConversations = conversations;
       notifyListeners();
     }
-    refresh();
+    unawaited(refresh());
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) {
       if (_foreground) refresh();
@@ -163,7 +162,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// the caller sees state fetched after its own change.
   Future<void> refresh({bool force = false}) async {
     while (force && _refreshing) {
-      await Future.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     if (_refreshing) return;
     _refreshing = true;
