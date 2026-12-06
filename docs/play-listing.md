@@ -29,6 +29,7 @@ Source text for the Play Console store listing and its app-content forms. Edit i
 > • A Mac running cmux (cmux.com), with Homebrew (brew.sh)
 > • Tailscale (tailscale.com) on the Mac and the phone, signed in to the same account
 > • For browser tabs: Chrome, Chromium, Edge or Brave on the Mac
+> Shannon pairs with one Mac at a time. To switch Macs, pair again.
 >
 > SETUP IN THREE STEPS
 > 1. Install Tailscale on the Mac and the phone, and sign in on both.
