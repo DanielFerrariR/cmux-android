@@ -6,7 +6,7 @@
 
 The name nods to Claude Shannon, the father of information theory, who also designed relay circuits.
 
-**[Get Shannon on Google Play](https://play.google.com/store/apps/details?id=io.github.danielferrarir.shannon)**: buying it supports development and gets you automatic updates. It's also free to build from source, or to install the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases). Then set up your Mac: see [Setup](#setup).
+**[Get Shannon on Google Play](https://play.google.com/store/apps/details?id=io.github.danielferrarir.shannon)**, or install the free APK from [Releases](https://github.com/DanielFerrariR/shannon/releases). Then set up your Mac: see [Setup](#setup).
 
 > Shannon is an independent, unofficial project. It is not affiliated with or endorsed by Anthropic or manaflow (cmux). "Claude", "Claude Code" and "cmux" are used here only to describe what it works with.
 
@@ -185,6 +185,12 @@ Without these secrets the workflow fails instead of publishing an APK that can't
 - **Browser tabs are frame-based** (about one frame a second), not a video stream, and show a separate copy of the page, not the Mac's tab itself.
 - **Tabs that are neither terminals, markdown nor browsers** (diff, file preview…) show a snapshot of the cmux window.
 - **The bridge relies on cmux socket methods** that cmux's own mobile app uses (`mobile.workspace.list`, `terminal.replay` and its viewport reports). A cmux update could change them.
+
+## Support Shannon
+
+Shannon is free and open source: build it yourself or install the APK from [Releases](https://github.com/DanielFerrariR/shannon/releases). If it's useful to you, **[buying it on Google Play](https://play.google.com/store/apps/details?id=io.github.danielferrarir.shannon)** is the way to support it. You also get automatic updates through the store.
+
+Bug reports and ideas are welcome in [Issues](https://github.com/DanielFerrariR/shannon/issues).
 
 ## License
 
